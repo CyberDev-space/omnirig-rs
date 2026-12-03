@@ -1,0 +1,75 @@
+# Provenance
+
+This file records where the code of omnirig-rs comes from, under which terms, and what is kept out of it.
+
+## The source
+
+| Source | Version | Use |
+|---|---|---|
+| OmniRig by Alex Shovkoplyas, VE3NEA, <https://github.com/VE3NEA/OmniRig> | 1.20, commit `e2f5d9ba7f0d7a3563e49fa2f3de417bfc8c749f` (2024-11-04) | the base of the port |
+| "Rig Description file structure", <https://www.dxatlas.com/OmniRig/IniStru.txt> | as published | the format of the `.ini` files |
+
+`scripts/fetch-reference.sh` clones the repository into `reference/OmniRig` and checks out the pinned commit. Nothing of it is stored in this repository.
+
+The core that is ported:
+
+| File | What it does |
+|---|---|
+| `RigCmds.pas` | reads and validates a rig description |
+| `RigObj.pas` | builds commands, encodes and decodes values, reads replies |
+| `CustRig.pas` | the exchange with the radio: polling, timeouts, online state |
+| `CmdQue.pas` | the command queue |
+| `ByteFuns.pas`, `Lib/AlStrLst.pas` | byte and string helpers the above rely on |
+| `AutoRig.pas` | the client operations: split, simplex, receive and transmit frequency |
+| `RigSett.pas`, `Lib/AlComPrt.pas` | serial port settings and how replies are framed |
+
+Not ported: the COM automation interface (`AutoApp.pas`, `AutoPort.pas`, `OmniRig_TLB.pas`, `OmniRig.ridl`), the window (`Main.pas`, `Main.dfm`) and the Win32 port thread.
+
+## Its license
+
+The author has stated two licenses:
+
+- every source file of the repository (all but the generated `OmniRig_TLB.pas`) has carried a Mozilla Public License 2.0 header since the first commit, 2016-12-17;
+- the repository's `LICENSE` file, added on 2024-11-04, is the MIT license.
+
+omnirig-rs is released under the MPL 2.0. That keeps the terms of the file headers, and the MIT license permits it. Each file ported from OmniRig keeps the MPL notice and the original copyright line. The MIT notice of the original, as its terms require:
+
+```
+MIT License
+
+Copyright (c) 2024 Alex Shovkoplyas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Rig description files
+
+The `.ini` files that describe each radio are not part of the OmniRig repository, and no license for them has been found. None is stored here. Tests use descriptions written for this project.
+
+## Sources that are not used
+
+- Hamlib (LGPL-2.1-or-later): its code would bind the port to its license.
+- OmniRig 2.x by Stephan Andratsch, HB9RYZ: no license for its code has been established.
+- Other ports and reimplementations of OmniRig, in any language: they depart from the Pascal original in places, and the port follows the original.
+
+Their documentation may be read.
+
+## Tools
+
+The port is written with an AI coding assistant (Claude Code). A language model may have seen public source code during its training. The safeguard is that every routine is translated from the pinned OmniRig source and checked against it.

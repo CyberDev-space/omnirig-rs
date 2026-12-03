@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/omnirig"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MPL-2.0"
+repository = "https://github.com/CyberDev-space/omnirig-rs"
+readme = "README.md"
+keywords = ["omnirig", "cat", "rig-control", "transceiver", "ham-radio"]
+categories = ["hardware-support"]

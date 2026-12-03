@@ -1,0 +1,11 @@
+[package]
+name = "omnirig"
+description = "The core of OmniRig in Rust: CAT control of radio transceivers described by OmniRig .ini files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
