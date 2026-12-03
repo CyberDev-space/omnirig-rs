@@ -6,17 +6,18 @@ OmniRig controls radio transceivers over CAT without code for each model: a rig 
 
 ## Status
 
-The repository is set up; the port has not started.
+The engine is ported and tested against a simulated radio. It has not been compared with OmniRig on a real radio yet.
 
 | Part | OmniRig source | State |
 |---|---|---|
-| Rig description parser | `RigCmds.pas` | not started |
-| Value formats, commands, replies | `RigObj.pas` | not started |
-| Queue, polling, timeouts | `CmdQue.pas`, `CustRig.pas` | not started |
-| Split, simplex, receive and transmit frequency | `AutoRig.pas` | not started |
-| Serial port and reply framing | `RigSett.pas`, `Lib/AlComPrt.pas` | not started |
+| Rig description parser | `RigCmds.pas` | ported; all 172 files in `rigs/` load without a complaint |
+| Value formats, commands, replies | `RigObj.pas` | ported |
+| Queue, polling, timeouts | `CmdQue.pas`, `CustRig.pas` | ported |
+| Split, simplex, receive and transmit frequency | `AutoRig.pas` | ported |
+| Settings, rig list | `RigSett.pas`, `Main.pas` | ported |
+| Serial port and reply framing | `Lib/AlComPrt.pas` | ported; the Win32 calls are replaced by the `serialport` crate |
 
-Not ported: the COM automation interface and the settings window.
+Where omnirig-rs knowingly differs from OmniRig: [docs/deviations.md](docs/deviations.md).
 
 ## Building
 

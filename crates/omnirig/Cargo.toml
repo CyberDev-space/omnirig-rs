@@ -9,3 +9,14 @@ repository.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
+
+[features]
+default = ["serial"]
+# The serial port transport. Without it the crate has no dependencies.
+serial = ["dep:serialport", "dep:libc"]
+
+[dependencies]
+serialport = { version = "4.10", default-features = false, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }

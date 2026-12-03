@@ -60,7 +60,11 @@ SOFTWARE.
 
 ## Rig description files
 
-The `.ini` files that describe each radio are not part of the OmniRig repository, and no license for them has been found. None is stored here. Tests use descriptions written for this project.
+The `.ini` files that describe each radio are not part of the OmniRig repository. They are written by the author of OmniRig and by many radio amateurs, whose names are in the files, and are given out as the "Rig INI files" pack on <https://www.dxatlas.com/OmniRig/>. No license for them has been found.
+
+`rigs/` holds 172 descriptions and 4 text files with comments. The owner of this repository decided to store them and took them from the folder used with OmniRig: 175 files are byte for byte those of the pack (newest file dated 2026-02-25), and `FT-991A.ini` came into that folder from elsewhere. They are not changed here.
+
+Because of them the repository is private. Their license has to be settled, or the files taken out, before the repository or a crate that carries them is published.
 
 ## Sources that are not used
 
