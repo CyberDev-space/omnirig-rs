@@ -39,13 +39,18 @@ impl Rig {
         }
     }
 
-    /// `AutoRig.pas, TRigX.SetBothModes`: sets the mode of both VFOs.
+    /// `AutoRig.pas, TRigX.SetBothModes`: sets the mode of both VFOs, unless
+    /// it is the mode set last and the rig has not reported another since.
+    ///
+    /// For a mode that the rig cannot set, or a value that is not a mode,
+    /// OmniRig switches the VFOs back and forth and sets nothing; here
+    /// nothing is sent.
     fn set_both_modes(&mut self, new_mode: RigParam) {
         self.log(&format!("RIG{} Entering SetMode", self.rig_number));
 
-        if new_mode != self.last_written_mode {
+        let wr_params = self.writeable_params();
+        if new_mode != self.last_written_mode && RigParamSet::MODE.contains(new_mode) && wr_params.contains(new_mode) {
             self.last_written_mode = new_mode;
-            let wr_params = self.writeable_params();
 
             if wr_params.contains(RigParam::VfoSwap) {
                 // the best way to set mode for both VFO's
@@ -78,9 +83,12 @@ impl Rig {
         self.log(&format!("RIG{} Leaving SetMode", self.rig_number));
     }
 
-    /// `AutoRig.pas, TRigX.ClearRit`.
+    /// `AutoRig.pas, TRigX.ClearRit`. OmniRig queues the command for a rig
+    /// that is not enabled, too, where it waits for nothing.
     pub fn clear_rit(&mut self) {
-        self.add_write_command(RigParam::Rit0, 0);
+        if self.enabled() {
+            self.add_write_command(RigParam::Rit0, 0);
+        }
     }
 
     /// `AutoRig.pas, TRigX.SetSimplexMode`: one frequency for receive and

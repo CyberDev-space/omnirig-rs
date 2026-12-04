@@ -10,10 +10,11 @@ Rust port of OmniRig 1.20 (see README.md): the engine in `crates/omnirig`, the p
 
 ## Compatibility rule
 
-For the same `.ini` file and the same replies from the radio, omnirig-rs sends the same bytes and reports the same values as OmniRig 1.20 on Windows.
+omnirig-rs is as close a copy of OmniRig 1.20 as it can be, but the bugs of OmniRig are fixed, never copied, and where omnirig-rs can do better than OmniRig, it does better. That is the owner's rule.
 
-- Where OmniRig relies on Delphi or Win32 behaviour (`TIniFile` over `GetPrivateProfileString`, `StrToInt`, `Format`, `Round`), reproduce that behaviour and pin it with a test.
-- Where OmniRig has a bug, decide case by case and record the decision in `docs/deviations.md`. Read that file first: it also lists the oddities that are kept on purpose.
+- For the same `.ini` file and the same replies from the radio, omnirig-rs sends the same bytes and reports the same values as OmniRig 1.20 on Windows, except where OmniRig is wrong.
+- Where OmniRig relies on Delphi or Win32 behaviour (`TIniFile` over `GetPrivateProfileString`, `StrToInt`, `Format`, `Round`), reproduce that behaviour and pin it with a test: the rig descriptions are written for it.
+- A bug of OmniRig is fixed, and the difference is recorded in `docs/deviations.md`. Read that file first. What it keeps on purpose is what the rig descriptions or the clients depend on, with the reason; none of it is a bug.
 
 ## Working rules
 

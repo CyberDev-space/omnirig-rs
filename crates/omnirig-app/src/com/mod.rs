@@ -47,7 +47,7 @@ use windows::Win32::System::Ole::{
     CONNECT_E_ADVISELIMIT, CONNECT_E_CANNOTCONNECT, CONNECT_E_NOCONNECTION, IProvideClassInfo, IProvideClassInfo_Impl,
     LoadTypeLibEx, REGKIND_NONE,
 };
-use windows::Win32::System::Variant::{VARIANT, VariantClear};
+use windows::Win32::System::Variant::{VARIANT, VT_EMPTY, VT_ERROR, VT_NULL, VariantClear};
 use windows::core::{
     BOOL, BSTR, Error, GUID, HRESULT, IUnknown, IUnknownImpl, Interface, PCWSTR, Ref, Result, implement,
 };
@@ -85,6 +85,8 @@ pub struct Hub {
     /// `ComServer.ObjectCount`: the objects that clients hold and their locks
     objects: AtomicUsize,
     last_id: AtomicUsize,
+    /// the client that has locked the control lines of each rig
+    port_owners: Mutex<[Option<usize>; 2]>,
 }
 
 impl Hub {
@@ -110,6 +112,12 @@ impl Hub {
                 self.notify(Event::CustomReply { rig_number, sender, command, reply });
             }
         }
+    }
+
+    /// How many objects `OmniRigX` the clients hold: about the number of
+    /// programs that use this one.
+    pub fn clients(&self) -> usize {
+        lock(&self.clients).len()
     }
 
     fn object_created(&self) {
@@ -626,10 +634,29 @@ impl IRigX_Impl for RigX_Impl {
     }
 
     /// `AutoRig.pas, TRigX.SendCustomCommand`. The values are the caller's:
-    /// they are read and left as they are.
+    /// they are read and left as they are. A command that is not bytes is
+    /// passed over, as in OmniRig, but with a line in the log; an end of the
+    /// reply that is not bytes is no end.
     unsafe fn SendCustomCommand(&self, command: VARIANT, reply_length: i32, reply_end: VARIANT) -> HRESULT {
-        let Some(command) = (unsafe { variant_bytes(&command) }) else { return S_OK };
-        let reply_end = unsafe { variant_bytes(&reply_end) }.unwrap_or_default();
+        let shared = &self.client.shared;
+        let command = match unsafe { variant_bytes(&command) } {
+            Ok(command) => command,
+            Err(vt) => {
+                shared.log(&format!("RIG{} {{!}}custom command passed over: a value of type {}", self.number, vt.0));
+                return S_OK;
+            }
+        };
+        let reply_end = match unsafe { variant_bytes(&reply_end) } {
+            Ok(reply_end) => reply_end,
+            Err(VT_EMPTY | VT_NULL | VT_ERROR) => Vec::new(),
+            Err(vt) => {
+                shared.log(&format!(
+                    "RIG{} {{!}}custom command: the end of the reply is a value of type {}",
+                    self.number, vt.0
+                ));
+                Vec::new()
+            }
+        };
         self.set(|rig| rig.send_custom_command(self.client.id, &command, reply_length, &reply_end))
     }
 
@@ -657,6 +684,25 @@ struct PortBits {
     _counted: Counted,
 }
 
+impl PortBits {
+    /// Who has locked the lines of this rig.
+    fn owner<'a>(&self, owners: &'a mut [Option<usize>; 2]) -> &'a mut Option<usize> {
+        &mut owners[usize::from(self.number == 2)]
+    }
+}
+
+impl Drop for PortBits {
+    /// A client that lets go of the object without `Unlock` unlocks the
+    /// lines, as when it ends.
+    fn drop(&mut self) {
+        let mut owners = lock(&self.client.shared.com.port_owners);
+        let owner = self.owner(&mut owners);
+        if *owner == Some(self.client.id) {
+            *owner = None;
+        }
+    }
+}
+
 impl PortBits_Impl {
     unsafe fn get(&self, to: *mut VARIANT_BOOL, value: impl FnOnce(&mut Rig) -> bool) -> HRESULT {
         if to.is_null() {
@@ -666,8 +712,15 @@ impl PortBits_Impl {
         unsafe { put(to, variant_bool(value)) }
     }
 
+    /// Changes a line, unless another client has locked the lines.
     fn set(&self, action: impl FnOnce(&mut Rig)) -> HRESULT {
-        action(omni::lock(&self.client.shared.omni_rig).rig(self.number));
+        let shared = &self.client.shared;
+        let mut owners = lock(&shared.com.port_owners);
+        if self.owner(&mut owners).is_some_and(|owner| owner != self.client.id) {
+            shared.log(&format!("RIG{} {{!}}the port lines are locked by another client", self.number));
+        } else {
+            action(omni::lock(&shared.omni_rig).rig(self.number));
+        }
         S_OK
     }
 }
@@ -675,10 +728,20 @@ impl PortBits_Impl {
 dispatch!(PortBits_Impl, IPortBits, port_bits);
 
 impl IPortBits_Impl for PortBits_Impl {
-    /// `AutoPort.pas, TPortBits.Lock` has an empty body and so no result. A
-    /// client gets the zero that Windows puts there before the call: False.
+    /// `AutoPort.pas, TPortBits.Lock` has an empty body: the lines are not
+    /// locked, and a client gets the zero that Windows puts in the result
+    /// before the call, False. Here the client locks the lines of the rig
+    /// for itself and gets True, unless another client has locked them;
+    /// until it unlocks them, or lets go of this object, the other clients
+    /// cannot change them.
     unsafe fn Lock(&self, ok: *mut VARIANT_BOOL) -> HRESULT {
-        unsafe { put(ok, VARIANT_FALSE) }
+        let mut owners = lock(&self.client.shared.com.port_owners);
+        let owner = self.owner(&mut owners);
+        let free = owner.is_none_or(|owner| owner == self.client.id);
+        if free {
+            *owner = Some(self.client.id);
+        }
+        unsafe { put(ok, variant_bool(free)) }
     }
 
     unsafe fn Rts(&self, value: *mut VARIANT_BOOL) -> HRESULT {
@@ -705,8 +768,13 @@ impl IPortBits_Impl for PortBits_Impl {
         unsafe { self.get(value, |rig| rig.dsr_bit()) }
     }
 
-    /// `AutoPort.pas, TPortBits.Unlock`: an empty body.
+    /// `AutoPort.pas, TPortBits.Unlock`, an empty body there.
     unsafe fn Unlock(&self) -> HRESULT {
+        let mut owners = lock(&self.client.shared.com.port_owners);
+        let owner = self.owner(&mut owners);
+        if *owner == Some(self.client.id) {
+            *owner = None;
+        }
         S_OK
     }
 }
@@ -1114,12 +1182,57 @@ mod tests {
             drop((first, second));
             // the port bits of a rig are still held
             assert!(commands.try_recv().is_err());
-            let mut ok = VARIANT_TRUE;
+            let mut ok = VARIANT_FALSE;
             bits.Lock(&mut ok).ok().unwrap();
-            assert_eq!(ok, VARIANT_FALSE);
+            assert_eq!(ok, VARIANT_TRUE);
             drop(bits);
         }
         assert_eq!(commands.try_recv(), Ok(Command::Exit));
         assert!(commands.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_client_locks_the_port_lines_of_a_rig() {
+        let (app, _commands) = app("lock", false);
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let bits = |object: &IOmniRigX| {
+                let mut rig = null_mut();
+                object.Rig1(&mut rig).ok().unwrap();
+                let mut bits = null_mut();
+                IRigX::from_raw(rig).PortBits(&mut bits).ok().unwrap();
+                IPortBits::from_raw(bits)
+            };
+            let lock_lines = |bits: &IPortBits| {
+                let mut ok = VARIANT_FALSE;
+                bits.Lock(&mut ok).ok().unwrap();
+                ok.as_bool()
+            };
+            let rts = |bits: &IPortBits| {
+                let mut value = VARIANT_FALSE;
+                bits.Rts(&mut value).ok().unwrap();
+                value.as_bool()
+            };
+            let first: IOmniRigX = OmniRigX::new(&app.shared).into();
+            let second: IOmniRigX = OmniRigX::new(&app.shared).into();
+            let (mine, theirs) = (bits(&first), bits(&second));
+            let before = rts(&mine);
+
+            // OmniRig gives False and locks nothing
+            assert!(lock_lines(&mine));
+            assert!(lock_lines(&mine), "a second time");
+            assert!(!lock_lines(&theirs));
+            theirs.SetRts(variant_bool(!before)).ok().unwrap();
+            assert_eq!(rts(&mine), before, "locked by the other client");
+            mine.SetRts(variant_bool(!before)).ok().unwrap();
+            assert_eq!(rts(&theirs), !before);
+
+            mine.Unlock().ok().unwrap();
+            assert!(lock_lines(&theirs));
+            assert!(!lock_lines(&mine));
+            // a client that lets go of its objects unlocks the lines
+            drop((second, theirs));
+            assert!(lock_lines(&mine));
+        }
     }
 }

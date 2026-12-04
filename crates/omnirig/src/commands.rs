@@ -68,9 +68,8 @@ pub struct RigCommands {
     pub log: Vec<String>,
 }
 
-/// An exception that leaves `TRigCommands.FromIni`: the description cannot be
-/// used. OmniRig still lists such a rig, but selecting it configures nothing.
-pub type LoadError = String;
+/// What is wrong with a byte string or a mask.
+type LoadError = String;
 
 const ABORTED: &str = "Operation aborted";
 
@@ -88,7 +87,12 @@ impl RigCommands {
     }
 
     /// `RigCmds.pas, TRigCommands.FromIni`.
-    pub fn from_profile(rig_type: &str, ini: &Profile) -> Result<RigCommands, LoadError> {
+    ///
+    /// A bad flag mask, or a value of fewer than three fields, raises an
+    /// exception in OmniRig that stops the loading: the rig is listed, but
+    /// selecting it configures nothing. Here these are problems in
+    /// [`RigCommands::log`] like the others.
+    pub fn from_profile(rig_type: &str, ini: &Profile) -> RigCommands {
         let mut loader = Loader {
             ini,
             section: String::new(),
@@ -104,21 +108,21 @@ impl RigCommands {
             if upper.starts_with("INIT") {
                 loader.load_init_cmd();
             } else if upper.starts_with("STATUS") {
-                loader.load_status_cmd()?;
+                loader.load_status_cmd();
             } else {
-                loader.load_write_cmd()?;
+                loader.load_write_cmd();
             }
         }
         loader.cmds.list_supported_params();
-        Ok(loader.cmds)
+        loader.cmds
     }
 
     /// Reads a description file. The rig type is the file name without the
     /// extension.
-    pub fn from_file(path: &Path) -> Result<RigCommands, LoadError> {
+    pub fn from_file(path: &Path) -> std::io::Result<RigCommands> {
         let rig_type = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ini = Profile::load_ansi(path).map_err(|e| e.to_string())?;
-        RigCommands::from_profile(&rig_type, &ini)
+        let ini = Profile::load_ansi(path)?;
+        Ok(RigCommands::from_profile(&rig_type, &ini))
     }
 
     /// The command that sets a parameter. Its code is empty if the rig has
@@ -210,11 +214,11 @@ impl Loader<'_> {
     }
 
     /// `RigCmds.pas, TRigCommands.LoadValue`: `Value=5|5|vfBcdLU|1|0[|pmXXX]`.
-    fn load_value(&mut self) -> Result<ParamValue, LoadError> {
+    fn load_value(&mut self) -> ParamValue {
         let mut value = ParamValue::default();
         let list = split_delim_text(&self.read());
         match list.len() {
-            0 => return Ok(value),
+            0 => return value,
             5 => {}
             6 => value.param = self.str_to_param(&list[5], true),
             _ => self.log("invalid syntax", true),
@@ -228,11 +232,11 @@ impl Loader<'_> {
             Some(len) => value.len = len,
             None => self.log("invalid Length value", true),
         }
-        // the one field that Pascal reads outside of a try block
-        let Some(format) = list.get(2) else {
-            return Err("List index out of bounds (2)".to_string());
-        };
-        value.format = self.str_to_fmt(format);
+        // Pascal reads this field outside of a try block; that it is missing
+        // is in the log already, as invalid syntax
+        if let Some(format) = list.get(2) {
+            value.format = self.str_to_fmt(format);
+        }
         match list.get(3).and_then(|s| parse_single(s)) {
             Some(mult) => value.mult = mult,
             None => self.log("invalid Multiplier value", true),
@@ -241,7 +245,7 @@ impl Loader<'_> {
             Some(add) => value.add = add,
             None => self.log("invalid Add value", true),
         }
-        Ok(value)
+        value
     }
 
     /// `RigCmds.pas, TRigCommands.LoadInitCmd`.
@@ -259,23 +263,26 @@ impl Loader<'_> {
     }
 
     /// `RigCmds.pas, TRigCommands.LoadWriteCmd`.
-    fn load_write_cmd(&mut self) -> Result<(), LoadError> {
+    fn load_write_cmd(&mut self) {
         self.entry = String::new();
         let section = self.section.clone();
         let param = self.str_to_param(&section, true);
         if self.was_error {
-            return Ok(());
+            return;
         }
 
         self.validate_entry_names(&["COMMAND", "REPLYLENGTH", "REPLYEND", "VALIDATE", "VALUE"]);
         if self.list.is_empty() {
-            return Ok(());
+            return;
         }
 
         let mut cmd = self.load_common();
         self.entry = "Value".to_string();
-        cmd.value = self.load_value()?;
-        self.validate_value(&cmd.value, cmd.code.len() as i32);
+        let problems = self.cmds.log.len();
+        cmd.value = self.load_value();
+        if cmd.value.len != 0 && self.cmds.log.len() == problems {
+            self.validate_value(&cmd.value, cmd.code.len() as i32);
+        }
         if cmd.value.param != RigParam::None {
             self.log("parameter name is not allowed", true);
         }
@@ -290,14 +297,13 @@ impl Loader<'_> {
         if !self.was_error {
             self.cmds.write_cmd[param as usize] = cmd;
         }
-        Ok(())
     }
 
     /// `RigCmds.pas, TRigCommands.LoadStatusCmd`.
-    fn load_status_cmd(&mut self) -> Result<(), LoadError> {
+    fn load_status_cmd(&mut self) {
         self.validate_entry_names(&["COMMAND", "REPLYLENGTH", "REPLYEND", "VALIDATE", "VALUE*", "FLAG*"]);
         if self.list.is_empty() {
-            return Ok(());
+            return;
         }
 
         let mut cmd = self.load_common();
@@ -312,8 +318,11 @@ impl Loader<'_> {
             let upper = upper_case(&key);
             if upper.starts_with("VALUE") {
                 self.entry = key;
-                let value = self.load_value()?;
-                self.validate_value(&value, cmd.reply_length.max(cmd.validation.mask.len() as i32));
+                let problems = self.cmds.log.len();
+                let value = self.load_value();
+                if self.cmds.log.len() == problems {
+                    self.validate_value(&value, cmd.reply_length.max(cmd.validation.mask.len() as i32));
+                }
                 if value.param == RigParam::None {
                     self.log("parameter name is missing", true);
                 } else if !RigParamSet::NUMERIC.contains(value.param) {
@@ -324,9 +333,13 @@ impl Loader<'_> {
                 self.entry = key;
                 let text = self.read();
                 // not in a try block in Pascal: a bad flag stops the loading
-                let flag = self.str_to_mask(&text)?;
-                self.validate_mask(&flag, cmd.reply_length, &cmd.reply_end);
-                cmd.flags.push(flag);
+                match self.str_to_mask(&text) {
+                    Ok(flag) => {
+                        self.validate_mask(&flag, cmd.reply_length, &cmd.reply_end);
+                        cmd.flags.push(flag);
+                    }
+                    Err(_) => self.log("invalid mask", true),
+                }
             }
         }
 
@@ -337,7 +350,6 @@ impl Loader<'_> {
         if !self.was_error {
             self.cmds.status_cmd.push(cmd);
         }
-        Ok(())
     }
 
     /// `RigCmds.pas, TRigCommands.StrToFmt`.
@@ -428,11 +440,14 @@ impl Loader<'_> {
         }
     }
 
-    /// `RigCmds.pas, TRigCommands.ValidateValue`.
+    /// `RigCmds.pas, TRigCommands.ValidateValue`, for a value that was read
+    /// without problems.
+    ///
+    /// OmniRig passes over a value without a parameter, and so every value of
+    /// a write command: one that lies past the end of its command is found
+    /// only when the command is to be sent, and then every time. Here the
+    /// value of a write command is checked as well.
     fn validate_value(&mut self, value: &ParamValue, len: i32) {
-        if value.param == RigParam::None {
-            return;
-        }
         let len = if len == 0 { i32::MAX } else { len };
         if value.start < 0 || value.start >= len {
             self.log("invalid Start value", true);
@@ -538,7 +553,7 @@ mod tests {
     use super::*;
 
     fn load(text: &str) -> RigCommands {
-        RigCommands::from_profile("TEST", &Profile::parse(text)).expect("the description loads")
+        RigCommands::from_profile("TEST", &Profile::parse(text))
     }
 
     #[test]
@@ -692,12 +707,21 @@ mod tests {
     }
 
     #[test]
-    fn a_write_value_is_not_checked_against_the_command_length() {
-        // ValidateValue returns at once when the value has no parameter name,
-        // and a value of a write command must not have one
+    fn a_write_value_is_checked_against_the_command_length() {
+        // OmniRig passes over it: ValidateValue returns at once for a value
+        // without a parameter name, and a value of a write command has none
         let cmds = load("[pmFreq]\nCommand=(FA;)\nValue=10|20|vfText|0|0\n");
+        assert_eq!(
+            cmds.log,
+            [
+                "[pmFreq].Value:  invalid Start value in \"10|20|vfText|0|0\"",
+                "[pmFreq].Value:  invalid Length value in \"10|20|vfText|0|0\"",
+                "[pmFreq].Value:  invalid Multiplier value in \"10|20|vfText|0|0\"",
+            ]
+        );
+        assert!(cmds.writeable_params.is_empty());
+        let cmds = load("[pmFreq]\nCommand=(FA...........;)\nValue=2|11|vfText|1|0\n");
         assert!(cmds.log.is_empty(), "{:?}", cmds.log);
-        assert_eq!(cmds.write_cmd(RigParam::Freq).value.start, 10);
     }
 
     #[test]
@@ -732,20 +756,21 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_flag_or_a_short_value_stops_the_loading() {
-        let load = |text: &str| RigCommands::from_profile("TEST", &Profile::parse(text));
-        assert_eq!(load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1=FEF|pmRx\n"), Err(ABORTED.to_string()));
-        assert_eq!(load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1=(A..)|pmBogus\n"), Err(ABORTED.to_string()));
-        assert_eq!(load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1=(A..)|pmNone\n"), Err(ABORTED.to_string()));
-        assert_eq!(load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1=F|pmRx\n"), Err(ABORTED.to_string()));
-        assert_eq!(load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1=(A)|(B)|pmRx|x\n"), Err(ABORTED.to_string()));
-        assert_eq!(load("[pmFreq]\nCommand=(FA;)\nValue=1|2\n"), Err("List index out of bounds (2)".to_string()));
-        assert_eq!(
-            load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nValue1=1\n"),
-            Err("List index out of bounds (2)".to_string())
-        );
-        // three or four fields are logged instead
-        let cmds = load("[pmFreq]\nCommand=(FA;)\nValue=1|2|vfText\n").unwrap();
+    fn a_bad_flag_or_a_short_value_is_logged() {
+        // OmniRig stops the loading at these and lists a rig without commands
+        for flag in ["FEF|pmRx", "(A..)|pmBogus", "(A..)|pmNone", "F|pmRx", "(A)|(B)|pmRx|x"] {
+            let cmds = load(&format!("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nFlag1={flag}\n"));
+            assert_eq!(cmds.log[0], format!("[STATUS1].Flag1:  invalid mask in \"{flag}\""));
+            assert!(cmds.status_cmd.is_empty());
+        }
+        let cmds = load("[pmFreq]\nCommand=(FA;)\nValue=1|2\n");
+        assert_eq!(cmds.log[0], "[pmFreq].Value:  invalid syntax in \"1|2\"");
+        assert_eq!(cmds.writeable_params, RigParamSet::EMPTY);
+        let cmds = load("[STATUS1]\nCommand=(IF;)\nReplyLength=3\nValue1=1\n");
+        assert_eq!(cmds.log[0], "[STATUS1].Value1:  invalid syntax in \"1\"");
+        assert!(cmds.status_cmd.is_empty());
+        // and so are three or four fields
+        let cmds = load("[pmFreq]\nCommand=(FA;)\nValue=1|2|vfText\n");
         assert_eq!(
             cmds.log,
             [

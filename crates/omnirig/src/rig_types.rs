@@ -16,9 +16,8 @@ use crate::profile::Profile;
 /// The first entry of the list: no rig.
 pub const NONE: &str = "NONE";
 
-/// One entry of the list. `commands` is `None` for `NONE` and for a
-/// description that could not be loaded; selecting such a type gives a rig
-/// that is not configured.
+/// One entry of the list. `commands` is `None` for `NONE`; selecting it gives
+/// a rig that is not configured.
 #[derive(Clone, Debug)]
 pub struct RigType {
     pub name: String,
@@ -41,21 +40,18 @@ impl RigTypes {
     /// `Main.pas, TMainForm.LoadRigCommands` and `CleanRigTypes`, over the
     /// names and contents of description files.
     ///
-    /// A description with problems is left out, as in OmniRig. The names are
-    /// sorted by character code, with `NONE` first.
+    /// A description with problems is left out, as in OmniRig, and its
+    /// problems are logged. The names are sorted by character code, with
+    /// `NONE` first.
     pub fn load(files: Vec<(String, Vec<u8>)>, log: &dyn Fn(&str)) -> RigTypes {
         let mut list = Vec::new();
         for (name, data) in files {
             log(&format!("Loading commands from \"{name}.ini\""));
-            match RigCommands::from_profile(&name, &Profile::from_ansi_bytes(&data)) {
-                Ok(commands) if commands.log.is_empty() => {
-                    list.push(RigType { name, commands: Some(Arc::new(commands)) })
-                }
-                Ok(commands) => log(&format!("Errors:\r\n{}\r\n", commands.log.join("\r\n"))),
-                Err(message) => {
-                    log(&message);
-                    list.push(RigType { name, commands: None });
-                }
+            let commands = RigCommands::from_profile(&name, &Profile::from_ansi_bytes(&data));
+            if commands.log.is_empty() {
+                list.push(RigType { name, commands: Some(Arc::new(commands)) });
+            } else {
+                log(&format!("Errors:\r\n{}\r\n", commands.log.join("\r\n")));
             }
         }
         list.sort_by(|a, b| a.name.cmp(&b.name));
@@ -129,18 +125,18 @@ mod tests {
             &|m| lines.lock().unwrap().push(m.to_string()),
         );
         // character codes: upper case before lower case
-        assert_eq!(types.names().collect::<Vec<_>>(), ["NONE", "Z-rig", "aborted", "b-rig"]);
+        assert_eq!(types.names().collect::<Vec<_>>(), ["NONE", "Z-rig", "b-rig"]);
         assert!(types.commands("z-RIG").is_some());
         assert!(types.commands("NONE").is_none());
-        // listed, but selecting it configures nothing
-        assert!(types.find("aborted").is_some() && types.commands("aborted").is_none());
         assert!(types.find("broken").is_none());
+        // OmniRig lists this one, but selecting it configures nothing
+        assert!(types.find("aborted").is_none());
 
         let lines = lines.into_inner().unwrap();
         assert_eq!(lines[0], "Loading commands from \"b-rig.ini\"");
         assert!(lines.contains(
             &"Errors:\r\n[pmRx].Command:  invalid byte string in \"zz\"\r\n[pmRx].Command:  command code is missing in \"zz\"\r\n".to_string()
         ));
-        assert!(lines.contains(&"Operation aborted".to_string()));
+        assert!(lines[5].starts_with("Errors:\r\n[STATUS1].Flag1:  invalid mask in \"F|pmRx\"\r\n"), "{lines:?}");
     }
 }

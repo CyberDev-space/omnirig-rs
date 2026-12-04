@@ -91,7 +91,7 @@ fn the_ft_817_multiplier_does_not_lose_ten_hertz() {
     let commands = load("FT-817");
     let freq = commands.write_cmd(RigParam::Freq);
     assert_eq!((freq.value.format, freq.value.mult), (ValueFormat::BcdBU, 0.1));
-    let bytes = omnirig::value::format_value(1, 432_100_000, &freq.value, &mut |_| {}).unwrap();
+    let bytes = omnirig::value::format_value(432_100_000, &freq.value).unwrap();
     assert_eq!(bytes, [0x43, 0x21, 0x00, 0x00]);
 }
 

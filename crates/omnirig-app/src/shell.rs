@@ -25,12 +25,13 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW,
-    FindWindowW, GetCursorPos, GetMessageW, GetSystemMetrics, HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
-    MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
-    SM_CYSMICON, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_USER, WNDCLASSW,
+    FindWindowW, GetCursorPos, GetMessageW, GetSystemMetrics, HICON, IDYES, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+    MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
+    RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_USER, WNDCLASSW,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::app::{Command, Shared};
 
@@ -215,10 +216,23 @@ unsafe fn menu(window: HWND, shared: &Shared) {
         let _ = DestroyMenu(menu);
         match chosen.0 as usize {
             MENU_SETTINGS => shared.send(Command::Show),
-            MENU_EXIT => shared.send(Command::Exit),
+            MENU_EXIT if may_exit(window, shared) => shared.send(Command::Exit),
             _ => {}
         }
     }
+}
+
+/// OmniRig cannot be ended from its window while a program uses it; here
+/// the user is asked.
+unsafe fn may_exit(window: HWND, shared: &Shared) -> bool {
+    let clients = shared.com.clients();
+    if clients == 0 {
+        return true;
+    }
+    let who = if clients == 1 { "A program uses".to_string() } else { format!("{clients} programs use") };
+    let text = HSTRING::from(format!("{who} Omni-Rig now and will lose the rigs.\n\nExit anyway?"));
+    let answer = unsafe { MessageBoxW(Some(window), &text, w!("Omni-Rig"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) };
+    answer == IDYES
 }
 
 unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

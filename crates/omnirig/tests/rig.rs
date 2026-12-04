@@ -35,7 +35,7 @@ impl Fixture {
     }
 
     fn inline(text: &str) -> Fixture {
-        Fixture::new(RigCommands::from_profile("TEST", &Profile::parse(text)).unwrap())
+        Fixture::new(RigCommands::from_profile("TEST", &Profile::parse(text)))
     }
 
     /// What was sent since the last call, as text.
@@ -236,7 +236,7 @@ fn a_reply_of_a_known_length_is_complete_when_all_bytes_have_arrived() {
 }
 
 #[test]
-fn a_reply_that_fails_the_validation_is_not_used_but_the_rig_is_online() {
+fn a_reply_that_fails_the_validation_is_not_used_and_the_rig_is_not_online() {
     let mut f = Fixture::inline(ICOM);
     f.rig.set_enabled(true);
     f.rig.poll(0);
@@ -246,9 +246,10 @@ fn a_reply_that_fails_the_validation_is_not_used_but_the_rig_is_online() {
     ]);
     f.rig.poll(5);
     assert_eq!(f.rig.freq(), 0);
-    assert_eq!(f.rig.status(), RigStatus::OnLine);
+    // OmniRig reports the rig on-line
+    assert_eq!(f.rig.status(), RigStatus::NotResponding);
     assert!(f.take_log().contains(&"{!}RIG1 reply validation failed".to_string()));
-    assert_eq!(f.rig.take_events(), [RigEvent::RigTypeChange, RigEvent::StatusChange, RigEvent::StatusChange]);
+    assert_eq!(f.rig.take_events(), [RigEvent::RigTypeChange, RigEvent::StatusChange]);
 }
 
 #[test]
@@ -538,23 +539,26 @@ fn the_pitch_is_remembered_when_the_rig_cannot_report_it() {
 #[test]
 fn a_value_that_does_not_fit_the_command_is_not_sent() {
     let mut f = Fixture::inline(
-        "[pmFreq]\nCommand=(FA;)\nValue=2|11|vfText|1|0\n[pmFreqA]\nCommand=(FA......;)\nValue=2|6|vfFloat|1|0\n\
+        "[pmFreq]\nCommand=(FA........;)\nValue=2|8|vfText|1|0\n[pmFreqA]\nCommand=(FA......;)\nValue=2|6|vfFloat|1|0\n\
          [pmFreqB]\nCommand=FE00000000FD\nValue=1|4|vfBcdLU|1|0\n",
     );
     f.rig.set_enabled(true);
-    f.rig.set_freq(14_074_000);
+    f.rig.set_freq(144_000_000);
     f.rig.set_freq_a(14_074_000);
     f.rig.set_freq_b(-1);
     f.rig.poll(0);
     f.rig.poll(5);
-    // the negative number in unsigned BCD is sent as zeros
-    assert_eq!(f.port.take_sent(), [[0xFE, 0, 0, 0, 0, 0xFD]]);
+    // OmniRig sends FA14400000; and, for the negative number in unsigned
+    // BCD, zeros
+    assert!(f.port.take_sent().is_empty());
     let log = f.take_log();
-    assert!(log.contains(&"RIG1 {!}Generating command: {!}Value too long".to_string()), "{log:?}");
-    assert!(
-        log.contains(&"RIG1 {!}Generating command: Format '%.2f' invalid or incompatible with argument".to_string())
-    );
-    assert!(log.contains(&"RIG1: {!}user passed invalid value: -1".to_string()));
+    for message in [
+        "144000000 does not fit in 8 bytes of vfText",
+        "vfFloat values cannot be written",
+        "-1 does not fit in 4 bytes of vfBcdLU",
+    ] {
+        assert!(log.contains(&format!("RIG1 {{!}}Generating command: {message}")), "{log:?}");
+    }
 }
 
 #[test]
@@ -751,11 +755,28 @@ fn the_mode_of_both_vfos_is_set_once() {
 }
 
 #[test]
-fn clear_rit_does_not_need_an_enabled_rig_to_queue() {
+fn clear_rit_needs_an_enabled_rig() {
     let mut f = Fixture::ts480_online();
     f.rig.clear_rit();
     f.rig.poll(50);
     assert_eq!(f.sent(), ["RC;"]);
+    // OmniRig queues it for a rig that is not enabled as well
+    f.rig.set_enabled(false);
+    f.take_log();
+    f.rig.clear_rit();
+    assert!(f.take_log().is_empty());
+}
+
+#[test]
+fn the_vfos_are_not_switched_for_a_mode_that_cannot_be_set() {
+    // OmniRig sends FR1;FT1; and FR0;FT0; for each
+    let mut f = Fixture::ts480_online();
+    f.rig.set_mode_x(RigParam::None, true);
+    f.rig.set_mode_x(RigParam::Freq, true);
+    for t in (50..80).step_by(5) {
+        f.rig.poll(t);
+    }
+    assert_eq!(f.sent(), [] as [&str; 0]);
 }
 
 #[test]

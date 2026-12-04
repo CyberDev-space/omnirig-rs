@@ -38,8 +38,13 @@ use windows::Win32::System::Com::{
     DISPATCH_FLAGS, DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPATCH_PROPERTYPUT, DISPPARAMS, EXCEPINFO,
     IConnectionPoint, IConnectionPointContainer, IDispatch, IDispatch_Impl, IDispatch_Vtbl, ITypeInfo,
 };
-use windows::Win32::System::Ole::{CONNECT_E_ADVISELIMIT, DISPID_PROPERTYPUT, IProvideClassInfo};
-use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_EMPTY, VT_I4, VariantClear};
+use windows::Win32::System::Ole::{
+    CONNECT_E_ADVISELIMIT, DISPID_PROPERTYPUT, IProvideClassInfo, SafeArrayAccessData, SafeArrayCreateVector,
+    SafeArrayUnaccessData,
+};
+use windows::Win32::System::Variant::{
+    VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_EMPTY, VT_I2, VT_I4, VT_VARIANT, VariantClear,
+};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 use windows::core::{BSTR, GUID, IUnknown, Interface, PCWSTR, Result, implement, interface, w};
 
@@ -97,6 +102,27 @@ fn text(value: &str) -> VARIANT {
         let content = &mut *variant.Anonymous.Anonymous;
         content.vt = VT_BSTR;
         content.Anonymous.bstrVal = std::mem::ManuallyDrop::new(BSTR::from(value));
+    }
+    variant
+}
+
+/// What VBScript passes for `Array(&H46, &H41, &H3B)`: an array of variants
+/// with small integers.
+fn numbers(bytes: &[u8]) -> VARIANT {
+    let mut variant = VARIANT::default();
+    unsafe {
+        let array = SafeArrayCreateVector(VT_VARIANT, 0, bytes.len() as u32);
+        let mut data = null_mut();
+        SafeArrayAccessData(array, &mut data).unwrap();
+        for (index, &byte) in bytes.iter().enumerate() {
+            let element = &mut *(*data.cast::<VARIANT>().add(index)).Anonymous.Anonymous;
+            element.vt = VT_I2;
+            element.Anonymous.iVal = i16::from(byte);
+        }
+        SafeArrayUnaccessData(array).unwrap();
+        let content = &mut *variant.Anonymous.Anonymous;
+        content.vt = VARENUM(VT_ARRAY.0 | VT_VARIANT.0);
+        content.Anonymous.parray = array;
     }
     variant
 }
@@ -487,11 +513,15 @@ fn by_names(omni_rig: &Object) {
     rig.call("SendCustomCommand", vec![text("FB;"), long(14), text("")]);
     let reply = events.expect("CustomReply", |fired| matches!(fired, Fired::Custom(..)));
     assert_eq!(reply, Fired::Custom(1, b"FB;".to_vec(), b"FB00007021000;".to_vec()));
-    // what is neither bytes nor text is no command
+    // numbers in an array, as from a script, which OmniRig passes over
+    rig.call("SendCustomCommand", vec![numbers(b"FA;"), long(0), numbers(b";")]);
+    let reply = events.expect("CustomReply", |fired| matches!(fired, Fired::Custom(..)));
+    assert_eq!(reply, Fired::Custom(1, b"FA;".to_vec(), b"FA00014025000;".to_vec()));
+    // what is none of these is no command
     rig.call("SendCustomCommand", vec![long(5), long(0), text("")]);
 
     let bits = as_object(rig.get("PortBits"));
-    assert!(!as_boolean(&bits.call("Lock", Vec::new())));
+    assert!(as_boolean(&bits.call("Lock", Vec::new())));
     for value in [false, true] {
         bits.put("Rts", boolean(value));
         bits.put("Dtr", boolean(!value));
@@ -563,9 +593,9 @@ fn by_interfaces(omni_rig: &Object) {
         let mut bits = null_mut();
         rig.PortBits(&mut bits).ok().unwrap();
         let bits = IPortBits::from_raw(bits);
-        let mut value = VARIANT_TRUE;
+        let mut value = VARIANT_FALSE;
         bits.Lock(&mut value).ok().unwrap();
-        assert_eq!(value, VARIANT_FALSE);
+        assert_eq!(value, VARIANT_TRUE);
         bits.SetRts(VARIANT_TRUE).ok().unwrap();
         bits.Rts(&mut value).ok().unwrap();
         assert_eq!(value, VARIANT_TRUE);
@@ -594,6 +624,18 @@ fn two_clients(first: &Object) {
     // time for an event that must not come
     std::thread::sleep(Duration::from_millis(500));
     assert!(!first_events.pending().iter().any(|fired| matches!(fired, Fired::Custom(..))));
+
+    // the port lines that one client has locked do not change for the other
+    let first_bits = as_object(as_object(first.get("Rig1")).get("PortBits"));
+    let second_bits = as_object(rig.get("PortBits"));
+    assert!(as_boolean(&first_bits.call("Lock", Vec::new())));
+    assert!(!as_boolean(&second_bits.call("Lock", Vec::new())));
+    let rts = as_boolean(&first_bits.get("Rts"));
+    second_bits.put("Rts", boolean(!rts));
+    assert_eq!(as_boolean(&first_bits.get("Rts")), rts);
+    first_bits.call("Unlock", Vec::new());
+    assert!(as_boolean(&second_bits.call("Lock", Vec::new())));
+    second_bits.call("Unlock", Vec::new());
 
     first_events.disconnect();
     second_events.disconnect();

@@ -6,7 +6,7 @@ OmniRig controls radio transceivers over CAT without code for each model: a rig 
 
 omnirig-rs is the same program:
 
-- the engine reads the same rig descriptions and is meant to put the same bytes on the wire as the original;
+- the engine reads the same rig descriptions and is meant to put the same bytes on the wire as the original, except where the original is wrong: its bugs are fixed, not copied;
 - on Windows it is the COM server `OmniRig.OmniRigX`, with the GUIDs and the type library of OmniRig 1.20, so the programs that work with OmniRig work with it unchanged;
 - its settings window has the fields of the original "Omni-Rig Settings" window, in a light and a dark theme;
 - closing the window keeps the program in the notification area; its menu there has "Settings..." and "Exit".

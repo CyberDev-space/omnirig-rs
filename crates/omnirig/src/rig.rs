@@ -300,6 +300,10 @@ impl Rig {
     }
 
     /// `CustRig.pas, TCustomRig.RecvEvent`.
+    ///
+    /// OmniRig takes any reply as a sign that the rig is on-line; here it
+    /// has to pass the validation of its command, so that a rig that answers
+    /// with noise, at a wrong baud rate for one, is not reported on-line.
     fn recv_event(&mut self, now: u64) {
         let data = std::mem::take(&mut self.rx_buffer);
         self.purge_rx();
@@ -326,15 +330,15 @@ impl Rig {
         };
 
         // process data
-        match current.kind {
+        let valid = match current.kind {
             CommandKind::Init => self.process_init_reply(current.number, &data),
             CommandKind::Write => self.process_write_reply(current.param, &data),
             CommandKind::Status => self.process_status_reply(current.number, &data),
             CommandKind::Custom => self.process_custom_reply(current.cust_sender, current.code, data),
-        }
+        };
 
         // we are receiving data, therefore we are online
-        if !self.online {
+        if valid && !self.online {
             self.online = true;
             self.events.push(RigEvent::StatusChange);
         }
@@ -518,7 +522,7 @@ impl Rig {
         // generate cmd
         let mut new_code = cmd.code.clone();
         if cmd.value.format != ValueFormat::None {
-            let formatted = format_value(self.rig_number, value, &cmd.value, &mut |m| self.log(&m)).and_then(|bytes| {
+            let formatted = format_value(value, &cmd.value).and_then(|bytes| {
                 let start = usize::try_from(cmd.value.start).map_err(|_| "{!}Value too long")?;
                 match new_code.get_mut(start..start + bytes.len()) {
                     Some(place) => {
@@ -556,38 +560,40 @@ impl Rig {
         result
     }
 
-    /// `RigObj.pas, TRig.ProcessCustomReply`.
-    fn process_custom_reply(&mut self, sender: usize, code: Vec<u8>, data: Vec<u8>) {
+    /// `RigObj.pas, TRig.ProcessCustomReply`. Whether a reply is valid is
+    /// for the client to decide.
+    fn process_custom_reply(&mut self, sender: usize, code: Vec<u8>, data: Vec<u8>) -> bool {
         self.events.push(RigEvent::CustomReply { sender, command: code, reply: data });
+        true
     }
 
     /// `RigObj.pas, TRig.ProcessInitReply`. A reply that does not pass the
     /// validation is logged and nothing else happens.
-    fn process_init_reply(&mut self, number: usize, data: &[u8]) {
-        if let Some(command) = self.rig_commands.as_ref().and_then(|c| c.init_cmd.get(number)) {
-            self.validate_reply(data, &command.validation);
-        }
+    fn process_init_reply(&mut self, number: usize, data: &[u8]) -> bool {
+        self.rig_commands
+            .as_ref()
+            .and_then(|c| c.init_cmd.get(number))
+            .is_some_and(|command| self.validate_reply(data, &command.validation))
     }
 
     /// `RigObj.pas, TRig.ProcessWriteReply`.
-    fn process_write_reply(&mut self, param: RigParam, data: &[u8]) {
-        if let Some(commands) = &self.rig_commands {
-            self.validate_reply(data, &commands.write_cmd(param).validation);
-        }
+    fn process_write_reply(&mut self, param: RigParam, data: &[u8]) -> bool {
+        self.rig_commands.as_ref().is_some_and(|c| self.validate_reply(data, &c.write_cmd(param).validation))
     }
 
-    /// `RigObj.pas, TRig.ProcessStatusReply`.
-    fn process_status_reply(&mut self, number: usize, data: &[u8]) {
+    /// `RigObj.pas, TRig.ProcessStatusReply`. A value or a flag that cannot
+    /// be read does not make the reply invalid.
+    fn process_status_reply(&mut self, number: usize, data: &[u8]) -> bool {
         let Some(commands) = self.rig_commands.clone() else {
-            return;
+            return false;
         };
         let Some(cmd) = commands.status_cmd.get(number) else {
-            return;
+            return false;
         };
 
         // validate reply
         if !self.validate_reply(data, &cmd.validation) {
-            return;
+            return false;
         }
 
         // extract numeric values
@@ -611,6 +617,7 @@ impl Rig {
             self.events.push(RigEvent::ParamsChange(self.changed_params.to_int()));
         }
         self.changed_params = RigParamSet::EMPTY;
+        true
     }
 
     //--------------------------------------------------------------------------

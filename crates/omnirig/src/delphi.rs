@@ -167,13 +167,6 @@ pub fn round(x: f64) -> Option<i64> {
     if (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&r) { Some(r as i64) } else { None }
 }
 
-/// `Format('%.0Nd', [Value])`: decimal digits padded with zeros on the left
-/// to at least `digits` digits; the sign is not counted.
-pub fn format_int(value: i32, digits: usize) -> String {
-    let magnitude = value.unsigned_abs();
-    if value < 0 { format!("-{magnitude:0digits$}") } else { format!("{magnitude:0digits$}") }
-}
-
 /// `SysUtils.Trim`: removes the characters up to and including the space,
 /// control characters among them, from both ends.
 pub fn trim(s: &str) -> &str {
@@ -274,15 +267,6 @@ mod tests {
         assert_eq!(round(2.4999), Some(2));
         assert_eq!(round(1e30), None);
         assert_eq!(round(f64::NAN), None);
-    }
-
-    #[test]
-    fn format_int_pads_with_zeros() {
-        assert_eq!(format_int(14_074_000, 11), "00014074000");
-        assert_eq!(format_int(-50, 4), "-0050");
-        assert_eq!(format_int(123_456, 4), "123456");
-        assert_eq!(format_int(0, 0), "0");
-        assert_eq!(format_int(i32::MIN, 3), "-2147483648");
     }
 
     #[test]
