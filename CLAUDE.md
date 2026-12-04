@@ -6,7 +6,7 @@ Rust port of OmniRig 1.20 (see README.md): the engine in `crates/omnirig`, the p
 
 - Port only from `reference/OmniRig` at the commit pinned in `scripts/fetch-reference.sh`, and from `IniStru.txt` for the file format. Run the script first.
 - Never read or port the code of Hamlib, of OmniRig 2.x or of any other port of OmniRig (PROVENANCE.md, "Sources that are not used").
-- The rig description files in `rigs/` are stored at the owner's decision; their license is unknown (PROVENANCE.md, "Rig description files"). Keep them byte for byte: they are the data the port has to agree with OmniRig on. Settle their license before the repository, its releases or a crate with them is made public: the installers and the zip files of a release carry them too.
+- The rig description files in `rigs/` are stored at the owner's decision; their license is unknown (PROVENANCE.md, "Rig description files"). Keep them byte for byte: they are the data the port has to agree with OmniRig on. The owner made the repository and its releases public with them on 2026-12-04, before their license was settled; a description whose author asks for it to be taken out is taken out. Publishing a crate with them is still to be decided.
 
 ## Compatibility rule
 

@@ -76,7 +76,7 @@ The `.ini` files that describe each radio are not part of the OmniRig repository
 
 `rigs/` holds 172 descriptions and 4 text files with comments. The owner of this repository decided to store them and took them from the folder used with OmniRig: 175 files are byte for byte those of the pack (newest file dated 2026-02-25), and `FT-991A.ini` came into that folder from elsewhere. They are not changed here.
 
-Because of them the repository is private, and so are its releases: the installers and the zip files carry the files too, inside the program and in its `Rigs` folder. Their license has to be settled, or the files taken out, before the repository, a release or a crate that carries them is published.
+The installers and the zip files of a release carry them too, inside the program and in its `Rigs` folder. On 2026-12-04 the owner made the repository and its releases public with them, as OmniRig gives them out, before their license was settled. Whoever holds rights in a description and wants it out of here is asked to open an issue, and it will be taken out.
 
 ## Sources that are not used
 
