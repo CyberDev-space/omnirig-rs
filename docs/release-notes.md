@@ -1,20 +1,20 @@
 ## Що це
 
-omnirig-rs 0.1.2 — порт OmniRig 1.20 (Alex Shovkoplyas, VE3NEA) на Rust. Програми для Windows (логери, WSJT-X, JTDX та інші) працюють з ним так само, як з OmniRig: через COM-об'єкт `OmniRig.OmniRigX` з тими самими GUID і бібліотекою типів. Помилки оригіналу виправлено, а не скопійовано; чим omnirig-rs відрізняється від OmniRig, описано в [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
+omnirig-rs 0.1.3 — порт OmniRig 1.20 (Alex Shovkoplyas, VE3NEA) на Rust. Програми для Windows (логери, WSJT-X, JTDX та інші) працюють з ним так само, як з OmniRig: через COM-об'єкт `OmniRig.OmniRigX` з тими самими GUID і бібліотекою типів. Помилки оригіналу виправлено, а не скопійовано; чим omnirig-rs відрізняється від OmniRig, описано в [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
 
 ## Що нового
 
-- Коли порт не відкривається, вікно під рядком стану тепер каже чому: порт зайнятий іншою програмою або другим ригом цієї ж програми (`COM5 is used by another program`, `COM5 is used by RIG 1`), такого порту на комп'ютері немає, або що відповіла система. Те саме пишеться в журнал (`[Debug] Log=1`). OmniRig каже лише «Port is not available»; програми-клієнти й далі отримують саме це.
-- Вікно стало трохи вищим, щоб цей рядок вмістився.
+- Налаштування оригінального OmniRig тепер справді переносяться. Поки в omnirig-rs немає власного файлу налаштувань, вона читає `%APPDATA%\Afreet\Products\OmniRig\OmniRig.ini`; у 0.1.0–0.1.2 через помилку цього не відбувалося, і програма стартувала з порожніми налаштуваннями обох ригів. Якщо ви вже натискали OK у її вікні, власний файл `%APPDATA%\omnirig-rs\OmniRig.ini` уже є, і програма бере налаштування з нього. Перевірте обидва риги або видаліть цей файл, і omnirig-rs наново візьме налаштування оригіналу.
+- Від 0.1.2: коли порт не відкривається, вікно під рядком стану каже чому, наприклад `COM5 is used by RIG 1` чи `There is no COM5 on this computer`. Програми-клієнти, як і від OmniRig, отримують «Port is not available».
 
 ## Що завантажити
 
 | Файл | Що це |
 |---|---|
-| `omnirig-rs-0.1.2-windows-x86-setup.exe` | Інсталятор 32-бітної програми, підходить майже всім. Ставить її в `Program Files (x86)\omnirig-rs`, кладе поруч теку `Rigs` з описами трансиверів і реєструє `OmniRig.OmniRigX` для всіх користувачів там само, де оригінальний OmniRig. Видаляється в «Програмах» Windows. |
-| `omnirig-rs-0.1.2-windows-x64-setup.exe` | Інсталятор 64-бітної програми, ставить її в `Program Files\omnirig-rs`. Лише для комп'ютера без оригінального OmniRig: де той зареєстрований, інсталятор зупиниться й порадить 32-бітний. |
-| `omnirig-rs-0.1.2-windows-x86-portable.zip` | 32-бітна програма без встановлення: розпакуйте будь-куди й запустіть `omnirig.exe`. |
-| `omnirig-rs-0.1.2-windows-x64-portable.zip` | 64-бітна програма без встановлення. Як і 64-бітний інсталятор, лише для комп'ютера без оригінального OmniRig. |
+| `omnirig-rs-0.1.3-windows-x86-setup.exe` | Інсталятор 32-бітної програми, підходить майже всім. Ставить її в `Program Files (x86)\omnirig-rs`, кладе поруч теку `Rigs` з описами трансиверів і реєструє `OmniRig.OmniRigX` для всіх користувачів там само, де оригінальний OmniRig. Видаляється в «Програмах» Windows. |
+| `omnirig-rs-0.1.3-windows-x64-setup.exe` | Інсталятор 64-бітної програми, ставить її в `Program Files\omnirig-rs`. Лише для комп'ютера без оригінального OmniRig: де той зареєстрований, інсталятор зупиниться й порадить 32-бітний. |
+| `omnirig-rs-0.1.3-windows-x86-portable.zip` | 32-бітна програма без встановлення: розпакуйте будь-куди й запустіть `omnirig.exe`. |
+| `omnirig-rs-0.1.3-windows-x64-portable.zip` | 64-бітна програма без встановлення. Як і 64-бітний інсталятор, лише для комп'ютера без оригінального OmniRig. |
 | `SHA256SUMS` | Контрольні суми: `sha256sum -c SHA256SUMS`. |
 
 Потрібна Windows 10 або новіша. Файли не підписані, тож перед першим запуском Windows SmartScreen попередить: «Докладніше» → «Однаково запустити».
@@ -51,21 +51,21 @@ Windows тримає COM-сервери для 32-бітних і для 64-бі
 
 ## What this is
 
-omnirig-rs 0.1.2 is the Rust port of OmniRig 1.20 (Alex Shovkoplyas, VE3NEA). Windows programs (loggers, WSJT-X, JTDX and others) work with it as they do with OmniRig: through the COM object `OmniRig.OmniRigX`, with the same GUIDs and type library. The bugs of the original are fixed, not copied; how omnirig-rs differs from OmniRig is described in [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
+omnirig-rs 0.1.3 is the Rust port of OmniRig 1.20 (Alex Shovkoplyas, VE3NEA). Windows programs (loggers, WSJT-X, JTDX and others) work with it as they do with OmniRig: through the COM object `OmniRig.OmniRigX`, with the same GUIDs and type library. The bugs of the original are fixed, not copied; how omnirig-rs differs from OmniRig is described in [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
 
 ## What is new
 
-- When a port does not open, the window now says why, under the status line: another program or the other rig of this program has the port (`COM5 is used by another program`, `COM5 is used by RIG 1`), there is no such port on the computer, or what the system answered. The debug log (`[Debug] Log=1`) says the same. OmniRig says only "Port is not available"; that is still what client programs get.
-- The window is a little taller, for that line.
+- The settings of the original OmniRig are now really taken over. As long as omnirig-rs has no settings file of its own, it reads `%APPDATA%\Afreet\Products\OmniRig\OmniRig.ini`; in 0.1.0 to 0.1.2 a bug kept that from happening, and the program started with empty settings for both rigs. If you have pressed OK in its window, its own file `%APPDATA%\omnirig-rs\OmniRig.ini` exists, and the program takes the settings from it. Check both rigs, or delete that file, and omnirig-rs takes the settings of the original again.
+- Since 0.1.2: when a port does not open, the window says why under the status line, such as `COM5 is used by RIG 1` or `There is no COM5 on this computer`. Client programs get "Port is not available", as from OmniRig.
 
 ## What to download
 
 | File | What it is |
 |---|---|
-| `omnirig-rs-0.1.2-windows-x86-setup.exe` | The installer of the 32-bit program, right for almost everyone. It puts the program into `Program Files (x86)\omnirig-rs`, the rig descriptions next to it in `Rigs`, and registers `OmniRig.OmniRigX` for all users where the original OmniRig is registered. It is removed in the Apps of Windows. |
-| `omnirig-rs-0.1.2-windows-x64-setup.exe` | The installer of the 64-bit program, into `Program Files\omnirig-rs`. Only for a computer without the original OmniRig: where that one is registered, the installer stops and points to the 32-bit one. |
-| `omnirig-rs-0.1.2-windows-x86-portable.zip` | The 32-bit program without installing: unpack it anywhere and start `omnirig.exe`. |
-| `omnirig-rs-0.1.2-windows-x64-portable.zip` | The 64-bit program without installing. Like the 64-bit installer, only for a computer without the original OmniRig. |
+| `omnirig-rs-0.1.3-windows-x86-setup.exe` | The installer of the 32-bit program, right for almost everyone. It puts the program into `Program Files (x86)\omnirig-rs`, the rig descriptions next to it in `Rigs`, and registers `OmniRig.OmniRigX` for all users where the original OmniRig is registered. It is removed in the Apps of Windows. |
+| `omnirig-rs-0.1.3-windows-x64-setup.exe` | The installer of the 64-bit program, into `Program Files\omnirig-rs`. Only for a computer without the original OmniRig: where that one is registered, the installer stops and points to the 32-bit one. |
+| `omnirig-rs-0.1.3-windows-x86-portable.zip` | The 32-bit program without installing: unpack it anywhere and start `omnirig.exe`. |
+| `omnirig-rs-0.1.3-windows-x64-portable.zip` | The 64-bit program without installing. Like the 64-bit installer, only for a computer without the original OmniRig. |
 | `SHA256SUMS` | The checksums: `sha256sum -c SHA256SUMS`. |
 
 Windows 10 or newer. The files are not signed, so Windows SmartScreen warns before the first start: "More info" → "Run anyway".

@@ -34,13 +34,22 @@ pub fn dir() -> PathBuf {
 /// yet, Windows may have the file of an installed OmniRig; its settings are
 /// taken as the first ones. That file is only read.
 pub fn load(path: &Path) -> Profile {
-    if let Ok(ini) = Profile::load_utf8(path) {
-        return ini;
-    }
     let original = std::env::var_os("APPDATA")
         .filter(|_| cfg!(windows))
         .map(|appdata| PathBuf::from(appdata).join("Afreet").join("Products").join("OmniRig").join("OmniRig.ini"));
-    original.and_then(|path| Profile::load_ansi(&path).ok()).unwrap_or_default()
+    load_or(path, original.as_deref())
+}
+
+/// The settings file, or the file of OmniRig where there is none.
+/// `Profile::load_utf8` gives an empty profile for a file that does not
+/// exist, so whether it exists is asked first.
+fn load_or(path: &Path, original: Option<&Path>) -> Profile {
+    if path.exists()
+        && let Ok(ini) = Profile::load_utf8(path)
+    {
+        return ini;
+    }
+    original.and_then(|path| Profile::load_ansi(path).ok()).unwrap_or_default()
 }
 
 /// `Main.pas, TMainForm.OpenLog` and `Log`: a new log file, and what writes
@@ -61,6 +70,28 @@ pub fn logger(path: &Path) -> Option<Logger> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_of_omnirig_are_read_until_there_are_our_own() {
+        let folder = std::env::temp_dir().join(format!("omnirig-config-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = folder.join("OmniRig.ini");
+        let original = folder.join("original.ini");
+        std::fs::write(&original, b"[RIG1]\r\nRigType=Kenwood\r\nPort=7\r\n").unwrap();
+
+        let ini = load_or(&own, Some(&original));
+        assert_eq!(
+            (ini.read_string("RIG1", "RigType", ""), ini.read_integer("RIG1", "Port", 0)),
+            ("Kenwood".into(), 7)
+        );
+        assert_eq!(load_or(&own, None).read_string("RIG1", "RigType", "none"), "none");
+
+        std::fs::write(&own, "[RIG1]\nRigType=TS-480\n").unwrap();
+        let ini = load_or(&own, Some(&original));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(ini.read_string("RIG1", "RigType", ""), "TS-480");
+        assert_eq!(ini.read_integer("RIG1", "Port", 0), 0);
+    }
 
     #[test]
     fn the_log_has_a_time_and_the_message() {
