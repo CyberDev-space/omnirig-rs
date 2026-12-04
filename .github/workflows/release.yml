@@ -1,0 +1,92 @@
+name: Release
+
+# Bumping the version in Cargo.toml is the release, as in the forks of WSJT-X
+# and WSJT-Z. When CI passes on main with a version that has no tag yet, this
+# workflow publishes the files that CI built and tested from that commit: the
+# installer, the two zip files and their SHA-256 sums. Any other green run
+# does nothing, because its version is released already.
+#
+# The files are not built again. CI builds them as they are given out, and
+# what was tested is what is published.
+#
+# The tag is created with the release, on the commit that CI built, so a run
+# that fails half way leaves no tag behind. Do not tag by hand: a tag that is
+# there means the version is released.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # workflow_run comes for every finished run, failed ones too
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Is this version released?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          version=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml)
+          [ -n "$version" ] || { echo "::error::Cargo.toml has no version"; exit 1; }
+          tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::notice::$tag is released already. Bump the version in Cargo.toml in the commit that should ship."
+            exit 0
+          fi
+          # a commit that main has left behind leaves the release to the CI of the newer one
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::main has moved on to $head; its CI releases $tag."
+            exit 0
+          fi
+          # the page is written before the release, in the commit that is released
+          notes=docs/release-notes.md
+          grep -q '^# English' "$notes" || { echo "::error::$notes has no '# English' section"; exit 1; }
+          grep -qF "$version" "$notes" || { echo "::error::$notes does not speak of $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: The files of the CI run
+        if: steps.version.outputs.tag
+        uses: actions/download-artifact@v4
+        with:
+          name: omnirig-rs-${{ steps.version.outputs.version }}-windows
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish
+        if: steps.version.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          cd dist
+          files=("omnirig-rs-$VERSION-setup.exe" "omnirig-rs-$VERSION-windows-x86.zip" "omnirig-rs-$VERSION-windows-x64.zip")
+          for file in "${files[@]}"; do
+            [ -s "$file" ] || { echo "::error::$file is missing, so nothing is published"; exit 1; }
+          done
+          sha256sum "${files[@]}" > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "omnirig-rs $VERSION" --notes-file ../docs/release-notes.md --generate-notes

@@ -33,7 +33,9 @@ Where omnirig-rs knowingly differs from OmniRig: [docs/deviations.md](docs/devia
 
 ## Use on Windows
 
-Windows 10 or newer. Start `omnirig.exe`. At every start it registers itself as `OmniRig.OmniRigX`, as OmniRig does: for all users when it runs as administrator, for the current user otherwise. A program that creates the object starts it with the switch `-Embedding`, and it ends when the last such program lets go of it.
+Windows 10 or newer. The releases of this repository have an installer, `omnirig-rs-<version>-setup.exe`, which puts the 32-bit program into Program Files with the rig descriptions in `Rigs`, registers it for all users and comes with an uninstaller, and zip files with the program, 32-bit and 64-bit, to run without installing. What each one is for: [docs/release-notes.md](docs/release-notes.md).
+
+Start `omnirig.exe`. At every start it registers itself as `OmniRig.OmniRigX`, as OmniRig does: for all users when it runs as administrator, for the current user otherwise. A program that creates the object starts it with the switch `-Embedding`, and it ends when the last such program lets go of it.
 
 The registration points to the program that ran last. Started once, omnirig-rs takes over from an installed OmniRig, and OmniRig takes over again when it is started or installed. The two find each other at start, so only one of them runs at a time.
 
@@ -57,7 +59,7 @@ A program that runs as administrator sees only the registration for all users: r
 | Settings | `%APPDATA%\omnirig-rs\OmniRig.ini` on Windows, `~/.config/omnirig-rs/OmniRig.ini` on Linux. If the file is not there yet, the settings of OmniRig (`%APPDATA%\Afreet\Products\OmniRig\OmniRig.ini`) are read; that file is never written. |
 | Log | `[Debug] Log=1` in the settings writes the log of OmniRig next to the settings file, with its name and the extension `.log` |
 | Theme | `[General] Theme=System`, `Light` or `Dark`; the button in the window goes round them |
-| Rig descriptions | the 172 files of `rigs/` are built in. A file in a `Rigs` folder next to the program or next to the settings file replaces the built-in one of the same name, or adds a rig. |
+| Rig descriptions | the 172 files of `rigs/` are built in, and the installer and the zip files put `rigs/` next to the program as `Rigs` as well. A file in a `Rigs` folder next to the program or next to the settings file replaces the built-in one of the same name, or adds a rig; the folder next to the settings file wins, and an update does not touch it. |
 
 The settings file has the format of OmniRig, so the two can read each other's files.
 
@@ -72,7 +74,11 @@ cargo test
 scripts/fetch-reference.sh   # the OmniRig source the port follows, into reference/
 ```
 
-The Windows program is built by CI as a 32-bit `omnirig.exe`, like OmniRig 1.20, and is an artifact of each run. On Linux it can be built and tested with MinGW and wine:
+CI builds the Windows program, 32-bit like OmniRig 1.20 and 64-bit, and tests both. It makes the installer with Inno Setup 7 (`installer/omnirig-rs.iss`) and the zip files, installs, uses and uninstalls the installer, and keeps all of them as the artifact of the run.
+
+Bumping `version` in `Cargo.toml` is the release. Once CI passes on `main` with a version that has no tag yet, `.github/workflows/release.yml` tags that commit `v<version>` and publishes the installer, the zip files and `SHA256SUMS` of that run, with [docs/release-notes.md](docs/release-notes.md) as the text of the release.
+
+On Linux the program can be built and tested with MinGW and wine:
 
 ```sh
 rustup target add x86_64-pc-windows-gnu

@@ -37,7 +37,18 @@ jobs:
       # the program file runs without the Visual C++ runtime, as OmniRig does
       CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
+      # git on the runner turns LF into CRLF on checkout, and the rig
+      # descriptions go into the program and its packages as they are stored
+      - name: Keep the line ends of the repository
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      # the packages are named after the version, which is read, never typed
+      - name: The version, from Cargo.toml
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml)
+          [ -n "$version" ] || { echo "::error::Cargo.toml has no version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy --target i686-pc-windows-msvc
@@ -46,13 +57,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      # the program file that is given out is 32-bit, as OmniRig 1.20 is
+      # the program file of the installer is 32-bit, as OmniRig 1.20 is
       - name: Build omnirig.exe, 32-bit
         run: cargo build --release --locked -p omnirig-app --target i686-pc-windows-msvc
       - name: The 32-bit server with a 64-bit client
         run: cargo test --locked -p omnirig-app --test com_server
         env:
           OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\i686-pc-windows-msvc\release\omnirig.exe
+      # and a 64-bit one, for a computer without OmniRig
+      - name: Build omnirig.exe, 64-bit
+        run: cargo build --release --locked -p omnirig-app --target x86_64-pc-windows-msvc
+        env:
+          # here and not for the job: without --target it would reach the
+          # tests and their build scripts
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      - name: The 64-bit server, as it is given out
+        run: cargo test --locked -p omnirig-app --test com_server
+        env:
+          OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\omnirig.exe
       - name: Pictures of the settings window
         shell: pwsh
         run: |
@@ -68,9 +90,74 @@ jobs:
           Start-Process -Wait -FilePath $exe -ArgumentList "/unregserver"
           Get-ChildItem pictures\*.png
           if ((Get-ChildItem pictures\*.png).Count -ne 4) { throw "pictures missing" }
+      # Inno Setup is not on the Windows image. Its installer is checked
+      # against the SHA-256 that its GitHub release and its signature file on
+      # jrsoftware.org both state.
+      - name: Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup-7.1.1-x64.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0") { throw "innosetup-7.1.1-x64.exe has the SHA-256 $hash" }
+          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/DIR=$env:RUNNER_TEMP\InnoSetup"
+          if (-not (Test-Path "$env:RUNNER_TEMP\InnoSetup\ISCC.exe")) { throw "Inno Setup is not installed" }
+      # the installer, and the same program in zip files, 32-bit and 64-bit,
+      # each with the rig descriptions in Rigs next to it
+      - name: Packages
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\InnoSetup\ISCC.exe" "/DVersion=$env:VERSION" installer\omnirig-rs.iss
+          if ($LASTEXITCODE) { throw "ISCC ended with $LASTEXITCODE" }
+          foreach ($build in @{ name = "x86"; target = "i686-pc-windows-msvc" }, @{ name = "x64"; target = "x86_64-pc-windows-msvc" }) {
+            $folder = "$env:RUNNER_TEMP\omnirig-rs-$($build.name)"
+            New-Item -ItemType Directory -Force "$folder\Rigs" | Out-Null
+            Copy-Item "target\$($build.target)\release\omnirig.exe" $folder
+            Copy-Item rigs\* "$folder\Rigs"
+            Copy-Item LICENSE "$folder\LICENSE.txt"
+            Compress-Archive -Path "$folder\*" -DestinationPath "dist\omnirig-rs-$env:VERSION-windows-$($build.name).zip"
+          }
+          Get-ChildItem dist
+      # the setup file as a user runs it, without its wizard: the program in
+      # Program Files, the server registered for all users where OmniRig is
+      # and started by a 64-bit client, and nothing left after uninstalling
+      - name: Install, use and uninstall
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\setup.log"
+          Start-Process -Wait -FilePath "dist\omnirig-rs-$env:VERSION-setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log"
+          $app = "${env:ProgramFiles(x86)}\omnirig-rs"
+          if (-not (Test-Path "$app\omnirig.exe")) { Get-Content $log; throw "omnirig.exe is not installed" }
+          $rigs = (Get-ChildItem "$app\Rigs").Count
+          if ($rigs -ne (Get-ChildItem rigs).Count) { throw "Rigs holds $rigs files" }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\omnirig-rs.lnk")) { throw "no shortcut in the Start menu" }
+          $class = "HKLM\SOFTWARE\Classes\CLSID\{0839E8C6-ED30-4950-8087-966F970F0CAE}"
+          $server = reg query "$class\LocalServer32" /ve /reg:32 | Out-String
+          if ($server -notlike "*$app\omnirig.exe*") { throw "LocalServer32: $server" }
+          # a 64-bit client starts the program, as a script does
+          $omniRig = New-Object -ComObject OmniRig.OmniRigX
+          if ($omniRig.InterfaceVersion -ne 0x101) { throw "InterfaceVersion: $($omniRig.InterfaceVersion)" }
+          $started = (Get-Process omnirig).Path
+          if ($started -ne "$app\omnirig.exe") { throw "COM started $started" }
+          [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($omniRig)
+          # and it ends with its last client
+          Get-Process omnirig -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
+          Start-Process -Wait -FilePath "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          # the uninstaller finishes in a copy of itself
+          for ($i = 0; (Test-Path $app) -and $i -lt 60; $i++) { Start-Sleep 1 }
+          if (Test-Path $app) { Get-ChildItem -Recurse $app; throw "$app is left behind" }
+          foreach ($key in $class, "HKLM\SOFTWARE\Classes\OmniRig.OmniRigX") {
+            reg query $key /reg:32 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "$key is left behind" }
+          }
+          $global:LASTEXITCODE = 0
       - uses: actions/upload-artifact@v4
         with:
-          name: omnirig-windows-x86
-          path: |
-            target/i686-pc-windows-msvc/release/omnirig.exe
-            pictures/*.png
+          name: omnirig-rs-${{ env.VERSION }}-windows
+          path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures/*.png
+          if-no-files-found: error

@@ -174,4 +174,22 @@ mod tests {
         assert!(args(&["--help"]).print.unwrap().starts_with("Usage"));
         assert!(args(&["-V"]).print.unwrap().starts_with("omnirig "));
     }
+
+    /// Windows shows the version of the program file from `res/omnirig.rc`,
+    /// where it is written by hand. It has to be the version of the crate,
+    /// which a release is named after.
+    #[test]
+    fn the_version_resource_follows_the_crate() {
+        let rc = include_str!("../res/omnirig.rc");
+        let version = env!("CARGO_PKG_VERSION");
+        let numbers = version.replace('.', ",");
+        for line in [
+            format!("FILEVERSION {numbers},0"),
+            format!("PRODUCTVERSION {numbers},0"),
+            format!("VALUE \"FileVersion\", \"{version}\""),
+            format!("VALUE \"ProductVersion\", \"{version}\""),
+        ] {
+            assert!(rc.contains(&line), "res/omnirig.rc has no `{line}`");
+        }
+    }
 }
