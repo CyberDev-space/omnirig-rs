@@ -16,7 +16,7 @@ jobs:
   linux-x86_64:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
@@ -41,7 +41,7 @@ jobs:
       # descriptions go into the program and its packages as they are stored
       - name: Keep the line ends of the repository
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       # the packages are named after the version, which is read, never typed
       - name: The version, from Cargo.toml
         shell: bash
@@ -151,12 +151,12 @@ jobs:
             if ($LASTEXITCODE -eq 0) { throw "$key is left behind" }
           }
           $global:LASTEXITCODE = 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: omnirig-rs-${{ env.VERSION }}-windows
           path: dist/*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pictures
           path: pictures/*.png
