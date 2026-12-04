@@ -3,8 +3,9 @@ name: Release
 # Bumping the version in Cargo.toml is the release, as in the forks of WSJT-X
 # and WSJT-Z. When CI passes on main with a version that has no tag yet, this
 # workflow publishes the files that CI built and tested from that commit: the
-# installer, the two zip files and their SHA-256 sums. Any other green run
-# does nothing, because its version is released already.
+# installers of the 32-bit and the 64-bit program, the same programs in
+# portable zip files, and their SHA-256 sums. Any other green run does
+# nothing, because its version is released already.
 #
 # The files are not built again. CI builds them as they are given out, and
 # what was tested is what is published.
@@ -82,7 +83,8 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           cd dist
-          files=("omnirig-rs-$VERSION-setup.exe" "omnirig-rs-$VERSION-windows-x86.zip" "omnirig-rs-$VERSION-windows-x64.zip")
+          files=("omnirig-rs-$VERSION-windows-x86-setup.exe" "omnirig-rs-$VERSION-windows-x64-setup.exe"
+                 "omnirig-rs-$VERSION-windows-x86-portable.zip" "omnirig-rs-$VERSION-windows-x64-portable.zip")
           for file in "${files[@]}"; do
             [ -s "$file" ] || { echo "::error::$file is missing, so nothing is published"; exit 1; }
           done

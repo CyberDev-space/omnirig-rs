@@ -75,6 +75,15 @@ jobs:
         run: cargo test --locked -p omnirig-app --test com_server
         env:
           OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\omnirig.exe
+      # most of the programs that use OmniRig are 32-bit
+      - name: The 64-bit server with a 32-bit client
+        run: cargo test --locked -p omnirig-app --test com_server --target i686-pc-windows-msvc
+        env:
+          OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\omnirig.exe
+      - name: The 32-bit server with a 32-bit client
+        run: cargo test --locked -p omnirig-app --test com_server --target i686-pc-windows-msvc
+        env:
+          OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\i686-pc-windows-msvc\release\omnirig.exe
       - name: Pictures of the settings window
         shell: pwsh
         run: |
@@ -102,53 +111,85 @@ jobs:
           if ($hash -ne "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0") { throw "innosetup-7.1.1-x64.exe has the SHA-256 $hash" }
           Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/DIR=$env:RUNNER_TEMP\InnoSetup"
           if (-not (Test-Path "$env:RUNNER_TEMP\InnoSetup\ISCC.exe")) { throw "Inno Setup is not installed" }
-      # the installer, and the same program in zip files, 32-bit and 64-bit,
-      # each with the rig descriptions in Rigs next to it
+      # for the 32-bit and the 64-bit program an installer, and the same
+      # program to run without installing, in a zip file, each with the rig
+      # descriptions in Rigs next to it
       - name: Packages
         shell: pwsh
         run: |
-          & "$env:RUNNER_TEMP\InnoSetup\ISCC.exe" "/DVersion=$env:VERSION" installer\omnirig-rs.iss
-          if ($LASTEXITCODE) { throw "ISCC ended with $LASTEXITCODE" }
           foreach ($build in @{ name = "x86"; target = "i686-pc-windows-msvc" }, @{ name = "x64"; target = "x86_64-pc-windows-msvc" }) {
+            & "$env:RUNNER_TEMP\InnoSetup\ISCC.exe" "/DVersion=$env:VERSION" "/DArch=$($build.name)" installer\omnirig-rs.iss
+            if ($LASTEXITCODE) { throw "ISCC ended with $LASTEXITCODE" }
             $folder = "$env:RUNNER_TEMP\omnirig-rs-$($build.name)"
             New-Item -ItemType Directory -Force "$folder\Rigs" | Out-Null
             Copy-Item "target\$($build.target)\release\omnirig.exe" $folder
             Copy-Item rigs\* "$folder\Rigs"
             Copy-Item LICENSE "$folder\LICENSE.txt"
-            Compress-Archive -Path "$folder\*" -DestinationPath "dist\omnirig-rs-$env:VERSION-windows-$($build.name).zip"
+            Compress-Archive -Path "$folder\*" -DestinationPath "dist\omnirig-rs-$env:VERSION-windows-$($build.name)-portable.zip"
           }
           Get-ChildItem dist
-      # the setup file as a user runs it, without its wizard: the program in
-      # Program Files, the server registered for all users where OmniRig is
-      # and started by a 64-bit client, and nothing left after uninstalling
+      # the setup files as a user runs them, without their wizard: the program
+      # in Program Files, the server registered for all users in the registry
+      # of its bitness and started by a client of the other bitness, the setup
+      # of the other bitness refusing to install beside it, and nothing left
+      # after uninstalling
       - name: Install, use and uninstall
         shell: pwsh
         run: |
-          $log = "$env:RUNNER_TEMP\setup.log"
-          Start-Process -Wait -FilePath "dist\omnirig-rs-$env:VERSION-setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log"
-          $app = "${env:ProgramFiles(x86)}\omnirig-rs"
-          if (-not (Test-Path "$app\omnirig.exe")) { Get-Content $log; throw "omnirig.exe is not installed" }
-          $rigs = (Get-ChildItem "$app\Rigs").Count
-          if ($rigs -ne (Get-ChildItem rigs).Count) { throw "Rigs holds $rigs files" }
-          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\omnirig-rs.lnk")) { throw "no shortcut in the Start menu" }
           $class = "HKLM\SOFTWARE\Classes\CLSID\{0839E8C6-ED30-4950-8087-966F970F0CAE}"
-          $server = reg query "$class\LocalServer32" /ve /reg:32 | Out-String
-          if ($server -notlike "*$app\omnirig.exe*") { throw "LocalServer32: $server" }
-          # a 64-bit client starts the program, as a script does
-          $omniRig = New-Object -ComObject OmniRig.OmniRigX
-          if ($omniRig.InterfaceVersion -ne 0x101) { throw "InterfaceVersion: $($omniRig.InterfaceVersion)" }
-          $started = (Get-Process omnirig).Path
-          if ($started -ne "$app\omnirig.exe") { throw "COM started $started" }
-          [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($omniRig)
-          # and it ends with its last client
-          Get-Process omnirig -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
-          Start-Process -Wait -FilePath "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
-          # the uninstaller finishes in a copy of itself
-          for ($i = 0; (Test-Path $app) -and $i -lt 60; $i++) { Start-Sleep 1 }
-          if (Test-Path $app) { Get-ChildItem -Recurse $app; throw "$app is left behind" }
-          foreach ($key in $class, "HKLM\SOFTWARE\Classes\OmniRig.OmniRigX") {
-            reg query $key /reg:32 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) { throw "$key is left behind" }
+          $x86 = @{ name = "x86"; app = "${env:ProgramFiles(x86)}\omnirig-rs"; view = "/reg:32"
+                    client = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"; clientBits = 64 }
+          $x64 = @{ name = "x64"; app = "$env:ProgramFiles\omnirig-rs"; view = "/reg:64"
+                    client = "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"; clientBits = 32 }
+          $x86.other = $x64
+          $x64.other = $x86
+          function Setup($build) {
+            $log = "$env:RUNNER_TEMP\setup-$($build.name).log"
+            $setup = Start-Process -Wait -PassThru -FilePath "dist\omnirig-rs-$env:VERSION-windows-$($build.name)-setup.exe" `
+              -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log"
+            $setup.ExitCode
+          }
+          function Registered($view) { reg query "$class\LocalServer32" /ve $view 2>$null | Out-String }
+          foreach ($build in $x86, $x64) {
+            $app = $build.app
+            $code = Setup $build
+            if ($code) { Get-Content "$env:RUNNER_TEMP\setup-$($build.name).log"; throw "the $($build.name) setup ended with $code" }
+            if (-not (Test-Path "$app\omnirig.exe")) { throw "omnirig.exe is not installed in $app" }
+            $rigs = (Get-ChildItem "$app\Rigs").Count
+            if ($rigs -ne (Get-ChildItem rigs).Count) { throw "Rigs holds $rigs files" }
+            if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\omnirig-rs.lnk")) { throw "no shortcut in the Start menu" }
+            $server = Registered $build.view
+            if ($server -notlike "*$app\omnirig.exe*") { throw "LocalServer32: $server" }
+            if (Registered $build.other.view) { throw "the server is registered for both bitnesses" }
+            # a client of the other bitness starts the program, as a script does
+            $seen = & $build.client -NoProfile -Command {
+              $omniRig = New-Object -ComObject OmniRig.OmniRigX
+              [pscustomobject]@{
+                ClientBits = 8 * [IntPtr]::Size
+                InterfaceVersion = $omniRig.InterfaceVersion
+                Server = (Get-CimInstance Win32_Process -Filter "Name = 'omnirig.exe'").ExecutablePath
+              }
+              [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($omniRig)
+            }
+            if ($seen.ClientBits -ne $build.clientBits) { throw "the client is $($seen.ClientBits)-bit" }
+            if ($seen.InterfaceVersion -ne 0x101) { throw "InterfaceVersion: $($seen.InterfaceVersion)" }
+            if ($seen.Server -ne "$app\omnirig.exe") { throw "COM started $($seen.Server)" }
+            # and it ends with its last client
+            Get-Process omnirig -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
+            # the setup of the other bitness stops before it installs anything
+            $code = Setup $build.other
+            if ($code -ne 7) { throw "the $($build.other.name) setup ended with $code beside the $($build.name) program" }
+            if (Test-Path $build.other.app) { throw "$($build.other.app) is installed beside $app" }
+            Start-Process -Wait -FilePath "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            # the uninstaller finishes in a copy of itself
+            for ($i = 0; (Test-Path $app) -and $i -lt 60; $i++) { Start-Sleep 1 }
+            if (Test-Path $app) { Get-ChildItem -Recurse $app; throw "$app is left behind" }
+            foreach ($key in $class, "HKLM\SOFTWARE\Classes\OmniRig.OmniRigX", "HKLM\SOFTWARE\Classes\TypeLib\{4FE359C5-A58F-459D-BE95-CA559FB4F270}") {
+              foreach ($view in "/reg:32", "/reg:64") {
+                reg query $key $view 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) { throw "$key is left behind ($view)" }
+              }
+            }
           }
           $global:LASTEXITCODE = 0
       - uses: actions/upload-artifact@v7
