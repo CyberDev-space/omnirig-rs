@@ -22,8 +22,20 @@ The core that is ported:
 | `ByteFuns.pas`, `Lib/AlStrLst.pas` | byte and string helpers the above rely on |
 | `AutoRig.pas` | the client operations: split, simplex, receive and transmit frequency |
 | `RigSett.pas`, `Lib/AlComPrt.pas` | serial port settings and how replies are framed |
+| `AutoApp.pas`, `AutoRig.pas`, `AutoPort.pas`, `OmniRig.ridl`, `OmniRig_TLB.pas` | the COM objects and their events |
+| `Main.pas`, `Main.dfm` | the settings window, the start of the program, one copy at a time |
 
-Not ported: the COM automation interface (`AutoApp.pas`, `AutoPort.pas`, `OmniRig_TLB.pas`, `OmniRig.ridl`), the window (`Main.pas`, `Main.dfm`) and the Win32 port thread.
+Not ported: the Win32 port thread, whose work the runner of the engine and the `serialport` crate do, and `Lib/ScrFctry.pas`, which makes the objects safe for scripts in web pages of Internet Explorer.
+
+## Files taken from the source
+
+| File | From | Why |
+|---|---|---|
+| `crates/omnirig-app/res/OmniRig.tlb` | `OmniRig.tlb` of the pinned commit, byte for byte, SHA-256 `9b050dd111ea9b181a99be1732cbdb1a5572c752a8edfe5a73f704bd4af7e66e` | the type library of OmniRig 1.20, built into the program: with it the COM server has the names, numbers and GUIDs of the original by construction |
+
+The type library is the compiled `OmniRig.ridl` and comes under the same terms as the rest of the repository.
+
+The logo in `assets/` and the icon made from it (`crates/omnirig-app/res/omnirig.ico`) belong to the owner of this repository (cyberdev.space).
 
 ## Its license
 

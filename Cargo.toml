@@ -11,3 +11,10 @@ repository = "https://github.com/CyberDev-space/omnirig-rs"
 readme = "README.md"
 keywords = ["omnirig", "cat", "rig-control", "transceiver", "ham-radio"]
 categories = ["hardware-support"]
+
+# COM passes interface identifiers from where they lie in its descriptions of
+# calls, which is not always an aligned address. The QueryInterface that
+# windows-rs generates for an object reads them as aligned. That works on x86,
+# but a build with debug assertions stops the program there.
+[profile.dev.package.omnirig-app]
+debug-assertions = false

@@ -266,6 +266,13 @@ impl Rig {
         result
     }
 
+    /// `AutoRig.pas, TRigX.Set_Split`.
+    pub fn set_split_x(&mut self, value: RigParam) {
+        self.log(&format!("RIG{} Entering SetSplit", self.rig_number));
+        self.set_split(value);
+        self.log(&format!("RIG{} Leaving SetSplit", self.rig_number));
+    }
+
     /// `AutoRig.pas, TRigX.SendCustomCommand`.
     pub fn send_custom_command(&mut self, sender: usize, command: &[u8], reply_length: i32, reply_end: &[u8]) {
         self.add_custom_command(sender, command.to_vec(), reply_length, reply_end.to_vec());

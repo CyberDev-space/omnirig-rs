@@ -54,6 +54,26 @@ OmniRig never closes a port after an error, so when an unplugged USB adapter is 
 
 Lines end with a line feed, not CR LF. Two lines differ: the one about a value that cannot be put in a command (above), and "data sent", which is written once per command, when the port reports that the command has left, and not for every transmit event of the driver.
 
+### The COM server
+
+- **Threads.** OmniRig serves its objects and fires their events on its main thread, between the messages of its window. omnirig-rs serves the calls in the multithreaded apartment and fires the events from a thread of its own, so a client that does not return from an event cannot stop the rigs or the other clients. The events and their order are those of OmniRig; `VisibleChange` and `RigTypeChange` come a moment after the change, where OmniRig fires them within it.
+- **The reply to a custom command.** OmniRig keeps one command and one reply per client and fires `CustomReply` with what is there when it gets to the event, so of two replies in quick succession a client may get the second one twice. omnirig-rs fires each reply with its own command.
+- **A command given as a string.** OmniRig converts it with the ANSI code page of Windows. omnirig-rs takes each character below 256 as one byte and sends `?` for the others. CAT commands are ASCII, where the two agree.
+- **The end of the program.** A program that a client started (`-Embedding`) ends with its last client, as in OmniRig. A program that was started by hand stays, also when its window is closed: it waits in the notification area. OmniRig ends when the last client leaves while its window is hidden.
+- **Registration.** As OmniRig, the program registers itself at every start and has `/regserver` and `/unregserver`. It writes for all users when it may, as OmniRig does, and for the current user when it may not; OmniRig then stays unregistered. Not written: the keys of the component categories that `Lib/ScrFctry.pas` means to write (`Implemented  Categories`, with two spaces, so they have no effect) and the `IObjectSafety` interface, which only scripts in web pages of Internet Explorer ask for.
+- **Windows 10 or newer.** OmniRig runs on older Windows too.
+
+### The window
+
+- **Closing it.** In OmniRig closing the window, by its close button, OK or Cancel, ends the program when no client holds an object, and hides the window otherwise. In omnirig-rs the close button, OK and Cancel hide the window to the notification area, where "Settings..." brings it back and "Exit" ends the program. "Exit" ends it also while clients hold objects: their calls fail then, as when OmniRig is ended from the Task Manager.
+- **The ports.** The list of OmniRig is fixed, `COM 1` to `COM 20`. omnirig-rs lists the ports that the system has, with names, so `COM21` and above and the devices of Linux can be chosen. A chosen port that is not there stays in the list.
+- **Look.** The fields, their lists and limits are those of OmniRig. New are the logo and the callsign of the author of the port, the light and dark theme (`[General] Theme`), and a line under the fields with the status and the frequency of the rig.
+- **Graphics.** OmniRig draws with GDI. omnirig-rs draws with Direct3D 12, which Windows renders in software where there is no graphics card, or with Vulkan or OpenGL where Direct3D 12 does not work, as under wine.
+
+### The settings file
+
+omnirig-rs keeps its settings in a folder of its own (README.md, "Files"), in the format of OmniRig. If it has none yet, it reads those of OmniRig and never writes them, so the two programs do not change each other's settings.
+
 ## Oddities that are kept
 
 | What OmniRig does | Where |
@@ -75,3 +95,8 @@ Lines end with a line feed, not CR LF. Two lines differ: the one about a value t
 | What a stopped rig knew (frequency, mode) stays readable | `rig.rs`, `stop` |
 | `ClearRit` does not check that the rig is enabled | `client.rs` |
 | The mode of both VFOs is set only when it differs from the mode set last | `client.rs`, `set_both_modes` |
+| `PortBits.Lock` does nothing and returns False, which is what a client gets from its empty body in OmniRig; `Unlock` does nothing | `com/mod.rs` |
+| An object takes one events sink: a second `Advise` fails with `CONNECT_E_ADVISELIMIT` | `com/mod.rs`, `ConnectionPoint` |
+| `RigTypeChange` is followed by `StatusChange` | `com/mod.rs`, `Hub::rig_event` |
+| A custom command that is neither an array of bytes nor a string is passed over without an error | `com/mod.rs`, `SendCustomCommand` |
+| A second copy of the program brings the window of the first to the front and ends. It looks for the window that Delphi makes for a program named Omni-Rig, so OmniRig and omnirig-rs keep each other out too | `shell.rs` |

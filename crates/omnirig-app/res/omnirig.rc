@@ -1,0 +1,30 @@
+// The resources of omnirig.exe: its icon, the type library of OmniRig 1.20
+// that the COM server answers from, and the version that Windows shows.
+
+1 ICON "omnirig.ico"
+1 TYPELIB "OmniRig.tlb"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Omni-Rig"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "InternalName", "omnirig"
+            VALUE "LegalCopyright", "OmniRig (c) 2003-2021 Alex Shovkoplyas, VE3NEA. Rust port by UR3PKI."
+            VALUE "OriginalFilename", "omnirig.exe"
+            VALUE "ProductName", "omnirig-rs"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

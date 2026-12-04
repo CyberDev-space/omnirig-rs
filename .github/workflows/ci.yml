@@ -26,3 +26,51 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  windows:
+    runs-on: windows-latest
+    env:
+      # the COM server between two processes and its window: the runner is a
+      # machine of its own, where the test may write the registry
+      OMNIRIG_TEST_COM: 1
+      OMNIRIG_TEST_WINDOW: 1
+      # the program file runs without the Visual C++ runtime, as OmniRig does
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --target i686-pc-windows-msvc
+          rustup default stable
+          rustc -vV
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      # the program file that is given out is 32-bit, as OmniRig 1.20 is
+      - name: Build omnirig.exe, 32-bit
+        run: cargo build --release --locked -p omnirig-app --target i686-pc-windows-msvc
+      - name: The 32-bit server with a 64-bit client
+        run: cargo test --locked -p omnirig-app --test com_server
+        env:
+          OMNIRIG_TEST_EXE: ${{ github.workspace }}\target\i686-pc-windows-msvc\release\omnirig.exe
+      - name: Pictures of the settings window
+        shell: pwsh
+        run: |
+          $exe = "target\i686-pc-windows-msvc\release\omnirig.exe"
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          Set-Content pictures\OmniRig.ini "[RIG1]`r`nRigType=TS-480`r`nPort=1`r`n"
+          foreach ($theme in "light", "dark") {
+            foreach ($tab in 1, 3) {
+              Start-Process -Wait -FilePath $exe -ArgumentList "--config", "pictures\OmniRig.ini", "--sim-radio",
+                "--picture", "pictures\tab$tab-$theme.png", "--tab", "$tab", "--theme", $theme
+            }
+          }
+          Start-Process -Wait -FilePath $exe -ArgumentList "/unregserver"
+          Get-ChildItem pictures\*.png
+          if ((Get-ChildItem pictures\*.png).Count -ne 4) { throw "pictures missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnirig-windows-x86
+          path: |
+            target/i686-pc-windows-msvc/release/omnirig.exe
+            pictures/*.png
