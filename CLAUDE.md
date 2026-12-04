@@ -19,7 +19,7 @@ omnirig-rs is as close a copy of OmniRig 1.20 as it can be, but the bugs of Omni
 ## Working rules
 
 - `cargo test`, `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` must be clean before a change is done.
-- Code for Windows (`com/`, `shell.rs`) is checked with `cargo clippy --all-targets --target x86_64-pc-windows-gnu -- -D warnings` and tested under wine, with a prefix of its own: `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine cargo test --target x86_64-pc-windows-gnu`, and `OMNIRIG_TEST_COM=1` for the test between two processes, which writes the registry. CI runs the same tests on Windows.
+- Code for Windows (`com/`, `shell.rs`) is checked with `cargo clippy --all-targets --target x86_64-pc-windows-gnu -- -D warnings` and tested under wine, with a prefix of its own: `WINEPREFIX=<a folder of its own> CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine cargo test --target x86_64-pc-windows-gnu` (without `WINEPREFIX`, `wine` and `winepath` make `~/.wine`), and `OMNIRIG_TEST_COM=1` for the test between two processes, which writes the registry. CI runs the same tests on Windows.
 - The COM interfaces follow `crates/omnirig-app/res/OmniRig.tlb`, the type library of OmniRig 1.20, byte for byte; the test `the_interfaces_follow_the_type_library` keeps `com/interfaces.rs` in its order. Never change the type library.
 - A file ported from OmniRig starts with the MPL-2.0 notice and the original copyright line.
 - Name the Pascal routine each function comes from in its doc comment (`RigCmds.pas, TRigCommands.LoadValue`), so it can be checked against the original.

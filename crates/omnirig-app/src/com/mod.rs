@@ -25,6 +25,7 @@ pub mod registry;
 pub mod variant;
 
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -638,6 +639,10 @@ impl IRigX_Impl for RigX_Impl {
     /// passed over, as in OmniRig, but with a line in the log; an end of the
     /// reply that is not bytes is no end.
     unsafe fn SendCustomCommand(&self, command: VARIANT, reply_length: i32, reply_end: VARIANT) -> HRESULT {
+        // COM passes them by value, but the caller clears them; windows-rs
+        // clears a VARIANT that goes out of scope, and what the caller then
+        // frees again breaks the heap of Windows (wine lets it pass)
+        let (command, reply_end) = (ManuallyDrop::new(command), ManuallyDrop::new(reply_end));
         let shared = &self.client.shared;
         let command = match unsafe { variant_bytes(&command) } {
             Ok(command) => command,
@@ -921,7 +926,7 @@ fn fire(hub: &Hub, event: &Event) {
 #[cfg(test)]
 mod tests {
     use windows::Win32::System::Com::{INVOKE_PROPERTYGET, INVOKE_PROPERTYPUT};
-    use windows::Win32::System::Variant::VT_I4;
+    use windows::Win32::System::Variant::{VT_DISPATCH, VT_I4};
 
     use super::*;
     use crate::app::{App, Options};
@@ -1075,6 +1080,40 @@ mod tests {
     fn app(name: &str, automation: bool) -> (App, std::sync::mpsc::Receiver<Command>) {
         let folder = std::env::temp_dir().join(format!("omnirig-{name}-{}", std::process::id()));
         App::start(Options { ini_path: folder.join("OmniRig.ini"), automation, sim_radio: true })
+    }
+
+    /// A server that cleared the values of `SendCustomCommand` would free
+    /// what the caller frees again. An object in a VARIANT shows it by its
+    /// count of references, without the help of the heap.
+    #[test]
+    fn a_custom_command_leaves_the_values_of_the_caller() {
+        let (app, _commands) = app("custom", false);
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let object: IOmniRigX = OmniRigX::new(&app.shared).into();
+            let mut rig = null_mut();
+            object.Rig1(&mut rig).ok().unwrap();
+            let rig = IRigX::from_raw(rig);
+
+            let counted: IDispatch = TestSink(Calls::default()).into();
+            // the object outlives a server that lets it go once too often
+            std::mem::forget(counted.clone());
+            let references = || {
+                let table = &counted.vtable().base__;
+                (table.AddRef)(counted.as_raw());
+                (table.Release)(counted.as_raw())
+            };
+            let mut command = VARIANT::default();
+            (*command.Anonymous.Anonymous).vt = VT_DISPATCH;
+            (*command.Anonymous.Anonymous).Anonymous.pdispVal = ManuallyDrop::new(Some(counted.clone()));
+            let held = references();
+
+            // the call takes the value as it is, as COM passes it
+            rig.SendCustomCommand(std::ptr::read(&command), 0, VARIANT::default()).ok().unwrap();
+            assert_eq!(references(), held);
+            VariantClear(&mut command).unwrap();
+            assert_eq!(references(), held - 1);
+        }
     }
 
     #[test]
