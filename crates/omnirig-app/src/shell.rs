@@ -183,19 +183,22 @@ unsafe fn tray(window: HWND, message: NOTIFY_ICON_MESSAGE) {
             GetSystemMetrics(SM_CYSMICON),
             LR_DEFAULTCOLOR,
         );
-        let mut data = NOTIFYICONDATAW {
+        // the tip holds 127 characters and the zero after them; it is written
+        // here and not in its field, which 32-bit Windows does not align
+        let mut text = [0; 128];
+        for (to, from) in text.iter_mut().zip(tip().encode_utf16().take(127)) {
+            *to = from;
+        }
+        let data = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: window,
             uID: 1,
             uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage: WM_TRAY,
             hIcon: icon.map(|icon| HICON(icon.0)).unwrap_or_default(),
+            szTip: text,
             ..Default::default()
         };
-        // the tip holds 127 characters and the zero after them
-        for (to, from) in data.szTip.iter_mut().zip(tip().encode_utf16().take(127)) {
-            *to = from;
-        }
         let _ = Shell_NotifyIconW(message, &data);
     }
 }
