@@ -86,7 +86,7 @@ OmniRig never closes a port after an error, so when an unplugged USB adapter is 
 
 ### The debug log
 
-Lines end with a line feed, not CR LF. The lines about the problems that omnirig-rs handles otherwise (above) are its own, and "data sent" is written once per command, when the port reports that the command has left, and not for every transmit event of the driver.
+Lines end with a line feed, not CR LF. The lines about the problems that omnirig-rs handles otherwise (above) are its own, and "data sent" is written once per command, when the port reports that the command has left, and not for every transmit event of the driver. "Unable to open port" names the reason, as the window does.
 
 ### The COM server
 
@@ -103,7 +103,7 @@ Lines end with a line feed, not CR LF. The lines about the problems that omnirig
 
 - **Closing it.** In OmniRig closing the window, by its close button, OK or Cancel, ends the program when no client holds an object, and hides the window otherwise. In omnirig-rs the close button, OK and Cancel hide the window to the notification area, where "Settings..." brings it back and "Exit" ends the program. While clients hold objects "Exit" asks first; if the user goes on, the calls of the clients fail, as when OmniRig is ended from the Task Manager.
 - **The ports.** The list of OmniRig is fixed, `COM 1` to `COM 20`. omnirig-rs lists the ports that the system has, with names, so `COM21` and above and the devices of Linux can be chosen. A chosen port that is not there stays in the list.
-- **Look.** The fields, their lists and limits are those of OmniRig. New are the logo and the callsign of the author of the port, the light and dark theme (`[General] Theme`), and a line under the fields with the status and the frequency of the rig.
+- **Look.** The fields, their lists and limits are those of OmniRig. New are the logo and the callsign of the author of the port, the light and dark theme (`[General] Theme`), and a line under the fields with the status and the frequency of the rig. When the port is not available, a line under it says why: the other rig or another program has the port, there is no such port, or what the system answered. To a client the status stays "Port is not available", as in OmniRig.
 - **Graphics.** OmniRig draws with GDI. omnirig-rs draws with Direct3D 12, which Windows renders in software where there is no graphics card, or with Vulkan or OpenGL where Direct3D 12 does not work, as under wine.
 
 ### The settings file

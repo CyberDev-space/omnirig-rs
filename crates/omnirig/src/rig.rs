@@ -164,6 +164,11 @@ impl Rig {
         self.status().as_str()
     }
 
+    /// Why the port is not open, when it is not: not in OmniRig.
+    pub fn port_error(&self) -> Option<String> {
+        if self.port.is_open() { None } else { self.port.open_error() }
+    }
+
     pub fn rig_commands(&self) -> Option<&Arc<RigCommands>> {
         self.rig_commands.as_ref()
     }
@@ -216,7 +221,8 @@ impl Rig {
         self.add_commands(&commands.init_cmd, CommandKind::Init);
         self.add_commands(&commands.status_cmd, CommandKind::Status);
         if !self.port.open(&self.port_config) {
-            self.log(&format!("RIG{} {{!}} Unable to open port", self.rig_number));
+            let reason = self.port.open_error().map(|words| format!(": {words}")).unwrap_or_default();
+            self.log(&format!("RIG{} {{!}} Unable to open port{reason}", self.rig_number));
         }
     }
 

@@ -28,7 +28,7 @@ use crate::config;
 /// The logo of the blog of the owner.
 const LOGO: &[u8] = include_bytes!("../../../assets/logo-256.png");
 const CALLSIGN: &str = "UR3PKI";
-const SIZE: [f32; 2] = [340.0, 540.0];
+const SIZE: [f32; 2] = [340.0, 568.0];
 const FIELD_WIDTH: f32 = 190.0;
 const ABOUT: usize = 2;
 
@@ -275,10 +275,24 @@ impl<'a> Window<'a> {
         });
 
         // not in OmniRig: how the rig is, with the settings that it has now
-        let (status, frequency) = {
+        let (status, frequency, problem) = {
             let mut omni_rig = omni::lock(&self.shared.omni_rig);
             let rig = omni_rig.rig(index + 1);
-            (rig.status(), [rig.freq(), rig.freq_a(), rig.freq_b()].into_iter().find(|frequency| *frequency != 0))
+            let (status, name, problem) = (rig.status(), rig.port_config.name.clone(), rig.port_error());
+            let frequency = [rig.freq(), rig.freq_a(), rig.freq_b()].into_iter().find(|frequency| *frequency != 0);
+            // and why the port is not available: the other rig may have it
+            let other = omni_rig.rig(2 - index);
+            let problem = match status {
+                RigStatus::PortBusy
+                    if other.port_config.name == name
+                        && matches!(other.status(), RigStatus::OnLine | RigStatus::NotResponding) =>
+                {
+                    Some(format!("{name} is used by RIG {}", 2 - index))
+                }
+                RigStatus::PortBusy => problem,
+                _ => None,
+            };
+            (status, frequency, problem)
         };
         let color = match status {
             RigStatus::OnLine => Color32::from_rgb(46, 160, 67),
@@ -296,6 +310,9 @@ impl<'a> Window<'a> {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.monospace(hertz(frequency)));
             }
         });
+        if let Some(problem) = problem {
+            ui.label(RichText::new(problem).weak());
+        }
     }
 
     /// `Panel3`: about the program.

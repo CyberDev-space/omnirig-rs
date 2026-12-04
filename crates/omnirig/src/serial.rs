@@ -24,6 +24,16 @@ pub struct SerialPort {
     port: Option<Box<dyn serialport::SerialPort>>,
     /// how long one byte takes to send
     byte_time: Duration,
+    /// why the port did not open the last time
+    error: Option<OpenError>,
+}
+
+/// What the system said when the port did not open, and what the user is
+/// told.
+struct OpenError {
+    name: String,
+    error: serialport::Error,
+    words: String,
 }
 
 impl SerialPort {
@@ -67,7 +77,7 @@ pub fn port_names() -> Vec<String> {
     names
 }
 
-fn open(config: &PortConfig) -> Option<Box<dyn serialport::SerialPort>> {
+fn open(config: &PortConfig) -> serialport::Result<Box<dyn serialport::SerialPort>> {
     use serialport::{DataBits, FlowControl as Flow, Parity as Par, StopBits as Stop};
 
     let hand_shake = config.rts_mode == FlowControl::HandShake || config.dtr_mode == FlowControl::HandShake;
@@ -94,9 +104,9 @@ fn open(config: &PortConfig) -> Option<Box<dyn serialport::SerialPort>> {
         FlowControl::HandShake => builder.preserve_dtr_on_open(),
     };
 
-    let mut port = builder.open_native().ok()?;
+    let mut port = builder.open_native()?;
     if !adjust(&port, config.parity) {
-        return None;
+        return Err(serialport::Error::new(serialport::ErrorKind::InvalidInput, "the parity cannot be set"));
     }
     // a pseudo terminal has no control lines: the error is ignored
     match config.rts_mode {
@@ -104,7 +114,21 @@ fn open(config: &PortConfig) -> Option<Box<dyn serialport::SerialPort>> {
         FlowControl::High => drop(serialport::SerialPort::write_request_to_send(&mut port, true)),
         FlowControl::HandShake => {}
     }
-    Some(Box::new(port))
+    Ok(Box::new(port))
+}
+
+/// What the user is told when the port does not open. Windows has the same
+/// error kind for a port that another program has open and for one that is
+/// not there, so `listed` tells them apart: whether the system lists the
+/// port. POSIX has that kind for a port in use only.
+fn words(name: &str, error: &serialport::Error, listed: impl FnOnce() -> bool) -> String {
+    if error.kind != serialport::ErrorKind::NoDevice {
+        format!("{name}: {}", error.description)
+    } else if listed() {
+        format!("{name} is used by another program")
+    } else {
+        format!("There is no {name} on this computer")
+    }
 }
 
 /// What the `serialport` crate cannot set: no parity check on receive, as in
@@ -144,7 +168,23 @@ fn adjust(_port: &serialport::COMPort, parity: Parity) -> bool {
 impl Port for SerialPort {
     fn open(&mut self, config: &PortConfig) -> bool {
         if self.port.is_none() {
-            self.port = open(config);
+            match open(config) {
+                Ok(port) => {
+                    self.port = Some(port);
+                    self.error = None;
+                }
+                // the ports are listed for a new error, not at every attempt
+                Err(error)
+                    if self.error.as_ref().is_some_and(|last| {
+                        last.name == config.name
+                            && last.error.kind == error.kind
+                            && last.error.description == error.description
+                    }) => {}
+                Err(error) => {
+                    let words = words(&config.name, &error, || cfg!(unix) || port_names().contains(&config.name));
+                    self.error = Some(OpenError { name: config.name.clone(), error, words });
+                }
+            }
             let parity_bits = u32::from(config.parity != Parity::None);
             let stop_bits = if config.stop_bits == StopBits::One { 1 } else { 2 };
             let bits = 1 + u32::from(config.data_bits) + parity_bits + stop_bits;
@@ -162,6 +202,10 @@ impl Port for SerialPort {
 
     fn is_open(&self) -> bool {
         self.port.is_some()
+    }
+
+    fn open_error(&self) -> Option<String> {
+        self.error.as_ref().map(|error| error.words.clone())
     }
 
     fn send(&mut self, data: &[u8]) {
@@ -223,5 +267,20 @@ impl Port for SerialPort {
 
     fn dsr(&mut self) -> bool {
         self.port.as_mut().and_then(|port| port.read_data_set_ready().ok()).unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serialport::{Error, ErrorKind};
+
+    #[test]
+    fn the_user_is_told_why_the_port_did_not_open() {
+        let busy = Error::new(ErrorKind::NoDevice, "Access is denied.");
+        assert_eq!(words("COM5", &busy, || true), "COM5 is used by another program");
+        assert_eq!(words("COM5", &busy, || false), "There is no COM5 on this computer");
+        let refused = Error::new(ErrorKind::Io(std::io::ErrorKind::Other), "The parameter is incorrect.");
+        assert_eq!(words("COM5", &refused, || unreachable!()), "COM5: The parameter is incorrect.");
     }
 }

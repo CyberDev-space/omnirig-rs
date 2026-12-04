@@ -92,6 +92,11 @@ pub trait Port: Send {
     /// `Open := false`.
     fn close(&mut self);
     fn is_open(&self) -> bool;
+    /// Why the port did not open the last time, in words for the user. Not
+    /// in OmniRig, which says only that the port is not available.
+    fn open_error(&self) -> Option<String> {
+        None
+    }
     /// `Send`: queues bytes for sending.
     fn send(&mut self, data: &[u8]);
     /// `TxQueue`: how many bytes are still to be sent.

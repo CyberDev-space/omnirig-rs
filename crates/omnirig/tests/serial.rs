@@ -96,6 +96,7 @@ fn a_port_that_does_not_exist_is_not_available() {
     let config = PortConfig { name: "/dev/omnirig-no-such-port".to_string(), ..PortConfig::default() };
     assert!(!port.open(&config));
     assert!(!port.is_open());
+    assert_eq!(port.open_error().unwrap(), "/dev/omnirig-no-such-port: No such file or directory");
     // nothing here fails on a closed port
     port.send(b"FA;");
     assert_eq!(port.tx_queue(), 0);
@@ -106,6 +107,29 @@ fn a_port_that_does_not_exist_is_not_available() {
     port.set_dtr(true);
     assert!(!port.cts() && !port.dsr());
     port.close();
+}
+
+#[test]
+fn a_port_in_use_is_named_as_such() {
+    let (_radio_side, rig_side) = serialport::TTYPort::pair().unwrap();
+    let config = PortConfig { name: rig_side.name().unwrap(), ..PortConfig::default() };
+    let mut first = SerialPort::new();
+    assert!(first.open(&config));
+    assert_eq!(first.open_error(), None);
+
+    let mut rig = Rig::new(2, Box::new(SerialPort::new()));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rigs/TS-480.ini");
+    rig.set_rig_commands(Some(Arc::new(RigCommands::from_file(&path).unwrap())));
+    rig.port_config = config.clone();
+    rig.set_enabled(true);
+    assert_eq!(rig.status(), RigStatus::PortBusy);
+    assert_eq!(rig.port_error(), Some(format!("{} is used by another program", config.name)));
+
+    // and the words go when the port opens
+    first.close();
+    rig.timer_tick(100);
+    assert_eq!(rig.status(), RigStatus::NotResponding);
+    assert_eq!(rig.port_error(), None);
 }
 
 #[test]

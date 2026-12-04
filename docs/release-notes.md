@@ -1,22 +1,20 @@
 ## Що це
 
-omnirig-rs 0.1.1 — порт OmniRig 1.20 (Alex Shovkoplyas, VE3NEA) на Rust. Програми для Windows (логери, WSJT-X, JTDX та інші) працюють з ним так само, як з OmniRig: через COM-об'єкт `OmniRig.OmniRigX` з тими самими GUID і бібліотекою типів. Помилки оригіналу виправлено, а не скопійовано; чим omnirig-rs відрізняється від OmniRig, описано в [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
+omnirig-rs 0.1.2 — порт OmniRig 1.20 (Alex Shovkoplyas, VE3NEA) на Rust. Програми для Windows (логери, WSJT-X, JTDX та інші) працюють з ним так само, як з OmniRig: через COM-об'єкт `OmniRig.OmniRigX` з тими самими GUID і бібліотекою типів. Помилки оригіналу виправлено, а не скопійовано; чим omnirig-rs відрізняється від OmniRig, описано в [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
 
 ## Що нового
 
-- Інсталятор тепер є і для 64-бітної програми.
-- Архіви, з яких програма працює без встановлення, тепер називаються `portable`.
-- Кожен інсталятор зупиняється, якщо COM-сервер OmniRig уже зареєстрований для програм іншої розрядності, і називає його (див. «Поряд з оригінальним OmniRig»).
-- У самій програмі одне виправлення: 64-бітна `omnirig.exe /unregserver`, а з нею і видалення програми, тепер прибирає з реєстру й бібліотеку типів, яка раніше там лишалася.
+- Коли порт не відкривається, вікно під рядком стану тепер каже чому: порт зайнятий іншою програмою або другим ригом цієї ж програми (`COM5 is used by another program`, `COM5 is used by RIG 1`), такого порту на комп'ютері немає, або що відповіла система. Те саме пишеться в журнал (`[Debug] Log=1`). OmniRig каже лише «Port is not available»; програми-клієнти й далі отримують саме це.
+- Вікно стало трохи вищим, щоб цей рядок вмістився.
 
 ## Що завантажити
 
 | Файл | Що це |
 |---|---|
-| `omnirig-rs-0.1.1-windows-x86-setup.exe` | Інсталятор 32-бітної програми, підходить майже всім. Ставить її в `Program Files (x86)\omnirig-rs`, кладе поруч теку `Rigs` з описами трансиверів і реєструє `OmniRig.OmniRigX` для всіх користувачів там само, де оригінальний OmniRig. Видаляється в «Програмах» Windows. |
-| `omnirig-rs-0.1.1-windows-x64-setup.exe` | Інсталятор 64-бітної програми, ставить її в `Program Files\omnirig-rs`. Лише для комп'ютера без оригінального OmniRig: де той зареєстрований, інсталятор зупиниться й порадить 32-бітний. |
-| `omnirig-rs-0.1.1-windows-x86-portable.zip` | 32-бітна програма без встановлення: розпакуйте будь-куди й запустіть `omnirig.exe`. |
-| `omnirig-rs-0.1.1-windows-x64-portable.zip` | 64-бітна програма без встановлення. Як і 64-бітний інсталятор, лише для комп'ютера без оригінального OmniRig. |
+| `omnirig-rs-0.1.2-windows-x86-setup.exe` | Інсталятор 32-бітної програми, підходить майже всім. Ставить її в `Program Files (x86)\omnirig-rs`, кладе поруч теку `Rigs` з описами трансиверів і реєструє `OmniRig.OmniRigX` для всіх користувачів там само, де оригінальний OmniRig. Видаляється в «Програмах» Windows. |
+| `omnirig-rs-0.1.2-windows-x64-setup.exe` | Інсталятор 64-бітної програми, ставить її в `Program Files\omnirig-rs`. Лише для комп'ютера без оригінального OmniRig: де той зареєстрований, інсталятор зупиниться й порадить 32-бітний. |
+| `omnirig-rs-0.1.2-windows-x86-portable.zip` | 32-бітна програма без встановлення: розпакуйте будь-куди й запустіть `omnirig.exe`. |
+| `omnirig-rs-0.1.2-windows-x64-portable.zip` | 64-бітна програма без встановлення. Як і 64-бітний інсталятор, лише для комп'ютера без оригінального OmniRig. |
 | `SHA256SUMS` | Контрольні суми: `sha256sum -c SHA256SUMS`. |
 
 Потрібна Windows 10 або новіша. Файли не підписані, тож перед першим запуском Windows SmartScreen попередить: «Докладніше» → «Однаково запустити».
@@ -53,23 +51,21 @@ Windows тримає COM-сервери для 32-бітних і для 64-бі
 
 ## What this is
 
-omnirig-rs 0.1.1 is the Rust port of OmniRig 1.20 (Alex Shovkoplyas, VE3NEA). Windows programs (loggers, WSJT-X, JTDX and others) work with it as they do with OmniRig: through the COM object `OmniRig.OmniRigX`, with the same GUIDs and type library. The bugs of the original are fixed, not copied; how omnirig-rs differs from OmniRig is described in [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
+omnirig-rs 0.1.2 is the Rust port of OmniRig 1.20 (Alex Shovkoplyas, VE3NEA). Windows programs (loggers, WSJT-X, JTDX and others) work with it as they do with OmniRig: through the COM object `OmniRig.OmniRigX`, with the same GUIDs and type library. The bugs of the original are fixed, not copied; how omnirig-rs differs from OmniRig is described in [docs/deviations.md](https://github.com/CyberDev-space/omnirig-rs/blob/main/docs/deviations.md).
 
 ## What is new
 
-- There is an installer for the 64-bit program too.
-- The zip files that the program runs from without installing are called `portable` now.
-- Each installer stops if the COM server of OmniRig is registered for programs of the other bitness already, and names it (see "Beside the original OmniRig").
-- One fix in the program itself: the 64-bit `omnirig.exe /unregserver`, and so uninstalling the program, now takes the type library out of the registry as well; it used to stay behind.
+- When a port does not open, the window now says why, under the status line: another program or the other rig of this program has the port (`COM5 is used by another program`, `COM5 is used by RIG 1`), there is no such port on the computer, or what the system answered. The debug log (`[Debug] Log=1`) says the same. OmniRig says only "Port is not available"; that is still what client programs get.
+- The window is a little taller, for that line.
 
 ## What to download
 
 | File | What it is |
 |---|---|
-| `omnirig-rs-0.1.1-windows-x86-setup.exe` | The installer of the 32-bit program, right for almost everyone. It puts the program into `Program Files (x86)\omnirig-rs`, the rig descriptions next to it in `Rigs`, and registers `OmniRig.OmniRigX` for all users where the original OmniRig is registered. It is removed in the Apps of Windows. |
-| `omnirig-rs-0.1.1-windows-x64-setup.exe` | The installer of the 64-bit program, into `Program Files\omnirig-rs`. Only for a computer without the original OmniRig: where that one is registered, the installer stops and points to the 32-bit one. |
-| `omnirig-rs-0.1.1-windows-x86-portable.zip` | The 32-bit program without installing: unpack it anywhere and start `omnirig.exe`. |
-| `omnirig-rs-0.1.1-windows-x64-portable.zip` | The 64-bit program without installing. Like the 64-bit installer, only for a computer without the original OmniRig. |
+| `omnirig-rs-0.1.2-windows-x86-setup.exe` | The installer of the 32-bit program, right for almost everyone. It puts the program into `Program Files (x86)\omnirig-rs`, the rig descriptions next to it in `Rigs`, and registers `OmniRig.OmniRigX` for all users where the original OmniRig is registered. It is removed in the Apps of Windows. |
+| `omnirig-rs-0.1.2-windows-x64-setup.exe` | The installer of the 64-bit program, into `Program Files\omnirig-rs`. Only for a computer without the original OmniRig: where that one is registered, the installer stops and points to the 32-bit one. |
+| `omnirig-rs-0.1.2-windows-x86-portable.zip` | The 32-bit program without installing: unpack it anywhere and start `omnirig.exe`. |
+| `omnirig-rs-0.1.2-windows-x64-portable.zip` | The 64-bit program without installing. Like the 64-bit installer, only for a computer without the original OmniRig. |
 | `SHA256SUMS` | The checksums: `sha256sum -c SHA256SUMS`. |
 
 Windows 10 or newer. The files are not signed, so Windows SmartScreen warns before the first start: "More info" → "Run anyway".
