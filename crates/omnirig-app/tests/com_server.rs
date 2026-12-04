@@ -377,6 +377,11 @@ struct Server {
 impl Drop for Server {
     fn drop(&mut self) {
         if std::thread::panicking() {
+            // an exception of Windows, 0xC0000005 for one, is in the code
+            match self.child.try_wait() {
+                Ok(Some(status)) => eprintln!("--- the server has ended: {status:?}"),
+                _ => eprintln!("--- the server runs"),
+            }
             let _ = self.child.kill();
             eprintln!("--- the log of the server\n{}", std::fs::read_to_string(&self.log).unwrap_or_default());
         }
