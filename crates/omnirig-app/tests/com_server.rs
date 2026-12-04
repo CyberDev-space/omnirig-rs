@@ -39,8 +39,8 @@ use windows::Win32::System::Com::{
     IConnectionPoint, IConnectionPointContainer, IDispatch, IDispatch_Impl, IDispatch_Vtbl, ITypeInfo,
 };
 use windows::Win32::System::Ole::{
-    CONNECT_E_ADVISELIMIT, DISPID_PROPERTYPUT, IProvideClassInfo, SafeArrayAccessData, SafeArrayCreateVector,
-    SafeArrayUnaccessData,
+    CONNECT_E_ADVISELIMIT, DISPID_PROPERTYPUT, IProvideClassInfo, QueryPathOfRegTypeLib, SafeArrayAccessData,
+    SafeArrayCreateVector, SafeArrayUnaccessData,
 };
 use windows::Win32::System::Variant::{
     VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_EMPTY, VT_I2, VT_I4, VT_VARIANT, VariantClear,
@@ -50,7 +50,7 @@ use windows::core::{BSTR, GUID, IUnknown, Interface, PCWSTR, Result, implement, 
 
 use interfaces::{
     CLSID_OMNIRIGX, DIID_IOMNIRIGX_EVENTS, EVENT_CUSTOM_REPLY, EVENT_PARAMS_CHANGE, EVENT_RIG_TYPE_CHANGE,
-    EVENT_STATUS_CHANGE, EVENT_VISIBLE_CHANGE, IOmniRigX, IPortBits, IRigX,
+    EVENT_STATUS_CHANGE, EVENT_VISIBLE_CHANGE, IOmniRigX, IPortBits, IRigX, LIBID_OMNIRIG,
 };
 use variant::{byte_array, long, variant_bytes};
 
@@ -408,6 +408,7 @@ fn a_client_in_another_process() {
     drop(registered);
     unsafe {
         assert!(CLSIDFromProgID(w!("OmniRig.OmniRigX")).is_err(), "omnirig /unregserver");
+        assert!(QueryPathOfRegTypeLib(&LIBID_OMNIRIG, 1, 0, 0).is_err(), "omnirig /unregserver: the type library");
         CoUninitialize();
     }
     let _ = std::fs::remove_dir_all(&folder);

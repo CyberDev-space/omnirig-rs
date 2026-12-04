@@ -12,7 +12,7 @@
 use std::fmt;
 
 use windows::Win32::Foundation::{ERROR_SUCCESS, WIN32_ERROR};
-use windows::Win32::System::Com::{ITypeLib, SYS_WIN32, SYS_WIN64};
+use windows::Win32::System::Com::{ITypeLib, SYS_WIN32};
 use windows::Win32::System::Ole::{
     RegisterTypeLib, RegisterTypeLibForUser, UnRegisterTypeLib, UnRegisterTypeLibForUser,
 };
@@ -115,7 +115,6 @@ pub fn register(library: &ITypeLib) -> Result<Scope> {
 
 /// Takes the entries away, wherever they are and whatever program they name.
 pub fn unregister() {
-    let kind = if cfg!(target_pointer_width = "64") { SYS_WIN64 } else { SYS_WIN32 };
     unsafe {
         for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
             for key in [format!(r"CLSID\{CLASS_ID}"), PROG_ID.to_string()] {
@@ -123,7 +122,9 @@ pub fn unregister() {
                 let _ = RegDeleteTreeW(root, PCWSTR(key.as_ptr()));
             }
         }
-        let _ = UnRegisterTypeLib(&LIBID_OMNIRIG, 1, 0, 0, kind);
-        let _ = UnRegisterTypeLibForUser(&LIBID_OMNIRIG, 1, 0, 0, kind);
+        // The type library of OmniRig 1.20 is one for 32-bit Windows, and
+        // Windows registers it as such for the 64-bit program too.
+        let _ = UnRegisterTypeLib(&LIBID_OMNIRIG, 1, 0, 0, SYS_WIN32);
+        let _ = UnRegisterTypeLibForUser(&LIBID_OMNIRIG, 1, 0, 0, SYS_WIN32);
     }
 }
